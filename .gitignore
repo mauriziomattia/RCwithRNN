@@ -1,0 +1,11 @@
+# MATLAB results and autosaves (recreated by the scripts)
+*.mat
+*.asv
+
+# LaTeX auxiliary files
+*.aux
+*.log
+*.out
+*.toc
+*.blg
+*.synctex.gz

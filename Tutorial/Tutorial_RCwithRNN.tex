@@ -1,0 +1,1608 @@
+%=====================================================================
+%  Tutorial_RCwithRNN.tex
+%  Replicating dynamical systems with recurrent neural networks inferred
+%  from their time evolution: a tutorial. Part I: reservoir computing
+%  with deterministic linear RNNs (harmonic oscillator, forced random
+%  linear network) and a first nonlinear example (Lorenz system).
+%
+%  Students' edition, derived from the working draft v0.11 (Dec. 23,
+%  2026) of the author's report series.
+%
+%  Companion code (folders of this repository): MatlabLibrary/,
+%  0.HarmonicOscil/, 1.ForcedRandLinNet/, 4.LorenzSystem/. The figures
+%  in Figures/ are copies of those produced by the scripts. FIGURE RULES
+%  (MatlabLibrary/figureStyle.m): figures are printed at their final
+%  size and must be included WITHOUT any width/scale option, to keep 7 pt
+%  text, 6 pt legends, 10 pt bold panel labels and 0.5 pt axes lines.
+%
+%  Compile: pdflatex Tutorial_RCwithRNN; bibtex Tutorial_RCwithRNN;
+%           pdflatex Tutorial_RCwithRNN (twice).
+%
+%  Copyright 2026 Maurizio Mattia
+%=====================================================================
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage[square,numbers]{natbib}
+\bibliographystyle{abbrvnat}
+
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}   % long code names in the text
+
+\graphicspath{{Figures/}}
+
+% --- notation macros ---
+\newcommand{\br}{\bm{r}}
+\newcommand{\bx}{\bm{x}}
+\newcommand{\bh}{\bm{h}}
+\newcommand{\bz}{\bm{z}}
+\newcommand{\bv}{\bm{v}}
+\newcommand{\bq}{\bm{q}}
+\newcommand{\bp}{\bm{p}}
+\newcommand{\bW}{\bm{W}}
+\newcommand{\Win}{\bm{W}^{(\mathrm{in})}}
+\newcommand{\Wout}{\bm{W}^{(\mathrm{out})}}
+\newcommand{\Wt}{\widetilde{\bm{W}}}
+\newcommand{\bQ}{\bm{Q}}
+\newcommand{\Qt}{\widetilde{\bm{Q}}}
+\newcommand{\bI}{\bm{I}}
+\newcommand{\bG}{\bm{G}}
+\newcommand{\bJ}{\bm{J}}
+\newcommand{\by}{\bm{y}}
+\newcommand{\bu}{\bm{u}}
+\newcommand{\bB}{\bm{B}}
+\newcommand{\bC}{\bm{C}}
+\newcommand{\bP}{\bm{P}}
+\newcommand{\be}{\bm{e}}
+\newcommand{\bLs}{\bm{F}}
+\newcommand{\bOmS}{\bm{\Omega}}
+\newcommand{\bb}{\bm{b}}
+\newcommand{\bchi}{\bm{\chi}}
+\newcommand{\bE}{\bm{\epsilon}}
+\newcommand{\btheta}{\bm{\theta}}
+\newcommand{\wout}{\bm{w}^{(\mathrm{out})}}
+\newcommand{\bR}{\bm{R}}
+\newcommand{\bX}{\bm{X}}
+\newcommand{\bXi}{\bm{\Xi}}
+\newcommand{\bL}{\bm{\Lambda}}
+\newcommand{\D}{\mathrm{d}}
+\newcommand{\RE}{\operatorname{Re}}
+\newcommand{\IM}{\operatorname{Im}}
+\newcommand{\T}{^{\!\top}}
+\newcommand{\Hm}{^{\dagger}}
+\newcommand{\LT}{\mathcal{L}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\newtheorem{remark}{Remark}
+
+\title{\textbf{Replicating dynamical systems with recurrent\\
+neural networks inferred from their time evolution:\\ a tutorial}\\[1ex]
+\large Part I --- Reservoir computing with deterministic linear RNNs:\\
+the harmonic oscillator, a forced random linear network,\\
+and a first nonlinear example, the Lorenz system}
+\author{Maurizio Mattia}
+\date{December 2026 --- draft v0.11}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+This tutorial is meant for physicists and researchers interested in
+dynamical systems --- deterministic and stochastic, linear and nonlinear,
+fully or partially observed, autonomously evolving or perturbed --- who want
+to learn how such systems can be replicated by recurrent neural networks
+(RNNs) inferred from their time evolution, and how the inferred networks
+can then be used to study the state equations of the observed system. In
+this first part we introduce the theory of reservoir computing (RC) with
+\emph{deterministic linear} RNNs (lRNNs), following the framework developed
+in \citep{DiAntonio2026}: the driven reservoir as a linear filter with
+fading memory, the learning of the readout by linear regression, the
+equivalence with continuous-time auto-regressive (AR) models, the closed-loop
+network (the ``digital twin'') and the spatiotemporal Laplace-transform
+decomposition of its output into poles and residues. The theory is then
+worked out step by step on the simplest nontrivial benchmark, a harmonic
+oscillator of which only the position is observed, using the MATLAB code
+in \code{0.HarmonicOscil/}. A second benchmark, a random linear
+network forced by two incommensurable sinusoids and partially observed
+(\code{1.ForcedRandLinNet/}), introduces the Sylvester equation that maps
+the state of the observed system onto the state of the reservoir --- the
+reservoir as a random state observer --- and the condition number of this
+map, which sets the precision of the inferred poles and residues and its
+dependence on the training sample and on the reservoir parameters. It also
+shows how the time course of the hidden variables can be read out from
+the reservoir driven by the observables only. A final nonlinear example,
+the chaotic Lorenz system observed through one variable and replicated by
+an RNN with saturating units (\code{4.LorenzSystem/}), shows that the twin
+reproduces the attractor and the equations of motion of the system,
+including those of the variables it never received. All the
+quantitative statements on the
+benchmark are checked numerically.
+\end{abstract}
+
+\tableofcontents
+
+%=====================================================================
+\section{Introduction and roadmap}
+\label{sec:intro}
+%=====================================================================
+
+\paragraph{The problem.}
+Suppose we can record the time evolution of $M$ observables
+$\bx(t) = [x_1(t),\dots,x_M(t)]\T$ of a physical system whose
+state equations we do not know, or know only partially. Can we build,
+from these recordings alone, a dynamical system that (i) \emph{reproduces}
+the observed time series when let evolve on its own, and (ii) is simple
+enough to be \emph{inspected}, so that the time scales, oscillation
+frequencies and modes of the original system can be read off from it? A
+model with property (i) is a \emph{generative} model or, in the current
+jargon, a data-driven \emph{digital twin}; property (ii) is what makes
+it useful to a physicist.
+
+Recurrent neural networks trained on data are a natural candidate for (i)
+\citep{Durstewitz2023,Gilpin2024}. Reservoir computing
+\citep{Jaeger2001,JaegerHaas2004,Lukosevicius2009} makes the training
+particularly simple: the recurrent couplings of the network --- the
+\emph{reservoir} --- are drawn at random and kept fixed, and only a linear
+readout is learnt, by linear regression, to map the network state onto the
+observables. Feeding the readout back as input closes the loop and turns the
+network into an autonomous generator of the learnt dynamics
+\citep{JaegerHaas2004,Pathak2018,Lu2018}. Property (ii) comes for free if
+the units of the network are \emph{linear}: the closed-loop network is then
+a linear dynamical system, whose eigenmodes decompose the reproduced
+observables into exponentially damped (or growing) oscillations, exactly as
+the normal modes of a linear system, or as the eigenfunctions of the
+Koopman operator of a nonlinear one \citep{Koopman1931,Brunton2022}. In
+\citep{DiAntonio2026} we showed that the poles of the Laplace transform of
+the observables reproduced by such linear RNNs encode the spectral
+properties of the observed system, and that, endowed with an optimal
+amount of endogenous noise, they are effective digital twins of resting
+state brain activity measured by fMRI.
+
+\paragraph{Roadmap of the tutorial.}
+We will progressively increase the complexity of the observed system,
+using one benchmark per step, as summarized in Table~\ref{tab:roadmap}.
+This first part introduces the theory for deterministic lRNNs
+(Sect.~\ref{sec:theory}) and applies it to the simplest system that
+\emph{needs} a dynamical model to be reproduced: a harmonic oscillator,
+observed through its position only (Sect.~\ref{sec:sinus}). Despite its
+simplicity, this benchmark already displays all the key ingredients of the
+method: the echo of the input history in the reservoir, the reconstruction
+of a hidden variable (the velocity), the linear readout, the closed-loop
+twin, its pole--residue decomposition, and the delicate issue of
+stability of the inferred dynamics. A second deterministic benchmark, a
+partially observed random linear network forced by two sinusoids
+(Sect.~\ref{sec:frln}), shows how the theory extends to systems with many
+relaxing and oscillating modes, through a Sylvester equation, and what
+controls the precision of the inferred twin. Finally, a first nonlinear
+example, the chaotic Lorenz system replicated by an RNN with saturating
+units (Sect.~\ref{sec:lorenz}), shows that the approach carries over when
+both the system and the network are nonlinear. The next parts, to be detailed later,
+will show that lRNNs can replicate also stochastic and nonlinear systems,
+even when they are partially observed and perturbed.
+
+\begin{table}[!ht]
+\centering
+\small
+\begin{tabular}{lp{0.36\textwidth}p{0.16\textwidth}l}
+\toprule
+\textbf{Part} & \textbf{Observed system} & \textbf{Network} & \textbf{Code} \\
+\midrule
+I   & harmonic oscillator, position only (linear, deterministic,
+      autonomous, partially observed) & deterministic lRNN
+    & \code{0.HarmonicOscil/} \\
+    & random linear network forced by two sinusoids, partially observed
+    & deterministic lRNN & \code{1.ForcedRandLinNet/} \\
+    & Lorenz system, $x$ only (nonlinear, chaotic)
+    & deterministic RNN, $\tanh$ units & \code{4.LorenzSystem/} \\
+II  & stochastic linear systems (multivariate Ornstein--Uhlenbeck
+      process) & stochastic lRNN & \code{1a.MVOUproc/} \\
+III & nonlinear systems, partially observed and perturbed
+    & lRNN / nonlinear RNN & to be defined \\
+\bottomrule
+\end{tabular}
+\caption{Planned structure of the tutorial (Parts II and III to be
+detailed). The theory of the multivariate Ornstein--Uhlenbeck process
+needed in Part II is in the companion note
+\code{Reports/1.IntroToMVOUproc/}.}
+\label{tab:roadmap}
+\end{table}
+
+\paragraph{Notation and code.}
+Vectors and matrices are in bold; $\T$ denotes transposition and $\Hm$
+Hermitian conjugation. We mostly follow the notation of
+\citep{DiAntonio2026}, with one exception: the observables of the system
+to be replicated are denoted here by $\bx(t)$ (instead of $\bm{\omega}(t)$), the
+same name of the input streams in the code (\code{xIn}). The
+correspondence between the symbols and the fields of the MATLAB
+structures of the companion code is given in Table~\ref{tab:notation}.
+
+\begin{table}[!ht]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Code} \\
+\midrule
+$N$                 & number of units of the lRNN          & \code{Net.N} \\
+$\tau$              & decay time constant of the units     & \code{Net.MParam.Tau} \\
+$\br(t)$            & state (activities) of the units      & \code{Net.r}, \code{r}, \code{rLP}, \code{rTP} \\
+$\bW$               & recurrent (synaptic) matrix          & \code{Net.CParam.W} \\
+$g$                 & spectral radius of the random $\bW$  & \code{Options.StdWinter}, \code{Net.StdWinter} \\
+$\bx(t)$           & observables (input of the reservoir) & \code{xIn} \\
+$\Win$, $g_{\mathrm{in}}$ & input matrix and its scale     & \code{Net.CParam.Win}, \code{Options.StdWin} \\
+$\bh^{(\mathrm{in})}$ & input field, $\Win\bx(t)$           & \code{Net.MParam.hIn} \\
+$\Wout$             & readout (learnt) matrix              & \code{Wout} \\
+$\Wt$               & closed-loop matrix $\bW+\Win\Wout$   & \code{NetSelf.CParam.W} (\code{plW}) \\
+$\sigma_k$          & poles of the Laplace transform       & \code{Poles} \\
+$\Xi_{jk}v_k(0)$    & residues of the Laplace transform    & \code{LTJ} \\
+\bottomrule
+\end{tabular}
+\caption{Notation and corresponding variables in
+\code{0.HarmonicOscil/} and \code{MatlabLibrary/}.}
+\label{tab:notation}
+\end{table}
+
+%=====================================================================
+\section{Reservoir computing with a deterministic linear RNN}
+\label{sec:theory}
+%=====================================================================
+
+\subsection{The reservoir}
+\label{sec:reservoir}
+
+The reservoir is a network of $N$ units with activities $r_i(t)$,
+$i=1,\dots,N$, each relaxing with time constant $\tau$ toward a function
+$\Phi$ of its input field $h_i = \sum_j W_{ij} r_j + h^{(\mathrm{in})}_i$.
+Units are \emph{linear}, $\Phi(h)=h$, a condition that describes, e.g.,
+neuronal populations fluctuating perturbatively around a quiescent state
+\citep{DiAntonio2026}. The external input is given by the observables of the
+system to be replicated, $\bh^{(\mathrm{in})}(t) = \Win\bx(t)$, so that
+\begin{equation}
+  \tau\,\dot{\br}(t) \;=\; -\br(t) + \bW\br(t) + \Win\bx(t) .
+  \label{eq:lRNN}
+\end{equation}
+In RC both $\bW\in\mathbb{R}^{N\times N}$ and $\Win\in\mathbb{R}^{N\times M}$
+are drawn at random and never changed. In the code (\code{setLinearRNN})
+the elements of $\bW$ are independent Gaussian variables with zero mean and
+variance $g^2/N$ \citep{Sompolinsky1988}; for large $N$ its eigenvalues
+$\lambda_n$ are uniformly distributed in the disk of radius $g$ centered on
+the origin of the complex plane (circular law
+\citep{RajanAbbott2006,TaoVu2008}). The input weights are Gaussian with
+standard deviation $g_{\mathrm{in}}$.
+
+In the absence of input, Eq.~\eqref{eq:lRNN} is a linear system with
+eigenvalues
+\begin{equation}
+  \sigma_n \;=\; \frac{\lambda_n - 1}{\tau}, \qquad n=1,\dots,N,
+  \label{eq:openpoles}
+\end{equation}
+which, for the random $\bW$, fill the disk of radius $g/\tau$ centered on
+$-1/\tau$. For $g<1$ all of them have negative real part: the reservoir has
+a single stable equilibrium point, $\br=\bm{0}$, and forgets any
+perturbation within the time scale $\tau_{\mathrm{mem}} =
+-1/\max_n\RE\sigma_n \approx \tau/(1-g)$.
+
+\subsection{The driven reservoir: echo of the input history}
+\label{sec:echo}
+
+Starting from $\br(t_0)$, the solution of Eq.~\eqref{eq:lRNN} is
+\begin{equation}
+  \br(t) \;=\; e^{(\bW-\bI)(t-t_0)/\tau}\,\br(t_0)
+  \;+\; \frac{1}{\tau}\int_{t_0}^{t} e^{(\bW-\bI)(t-t')/\tau}\,\Win\bx(t')\,\D t' .
+  \label{eq:driven}
+\end{equation}
+The first term decays as $e^{-(t-t_0)/\tau_{\mathrm{mem}}}$: after a
+transient of a few $\tau_{\mathrm{mem}}$ the network state no longer depends
+on its initial condition, but only on the history of the input,
+\begin{equation}
+  \br(t) \;\simeq\; \frac{1}{\tau}\int_{0}^{\infty}
+  e^{(\bW-\bI)u/\tau}\,\Win\bx(t-u)\,\D u .
+  \label{eq:echo}
+\end{equation}
+This is the \emph{echo state property} \citep{Jaeger2001,Yildiz2012}: the
+network state is a (here, linear) functional of the past of the input, with
+a fading memory set by $\tau_{\mathrm{mem}}$. For a high-dimensional
+reservoir, $\br(t)$ is a rich set of $N$ different filtered versions of the
+input history, i.e.\ a sort of generalized delay embedding of the observed
+time series \`a la Takens \citep{Takens1981}. When the observed system is
+autonomous, $\bx(t)$ is in turn a function of the system state, and the
+reservoir ends up being \emph{generalized-synchronized} to it
+\citep{KocarevParlitz1996,Lu2018}: the full state of the observed system,
+including its unobserved components, can be read from $\br(t)$.
+
+\subsection{Learning the readout}
+\label{sec:readout}
+
+The only trained component is the linear readout $\Wout\in\mathbb{R}^{M
+\times N}$, chosen so that
+\begin{equation}
+  \bx(t) \;\approx\; \Wout\br(t)
+  \label{eq:readout}
+\end{equation}
+during a learning period, after the transient. Collecting the $T$ sampled
+network states in the columns of $\bR\in\mathbb{R}^{N\times T}$ and the
+corresponding observables in $\bX\in\mathbb{R}^{M\times T}$, the
+least-squares solution is
+\begin{equation}
+  \Wout \;=\; \bX\,\bR^{+}
+  \qquad\text{or}\qquad
+  \Wout \;=\; \bX\bR\T\big(\bR\bR\T + \beta\bI\big)^{-1},
+  \label{eq:regression}
+\end{equation}
+with $\bR^{+}$ the Moore--Penrose pseudoinverse (the minimum-norm
+solution, in case $\bR\bR\T$ is singular) and $\beta>0$ the parameter of
+the ridge (Tikhonov) regularization. In the code (\code{fitLinearReadout})
+the regularization is introduced in an equivalent way, by adding to the
+regressors a small Gaussian noise $\bm{E}$ of standard deviation
+$\epsilon$: since $\langle(\bR+\bm{E})(\bR+\bm{E})\T\rangle = \bR\bR\T +
+T\epsilon^2\bI$, the pseudoinverse of the noisy regressors behaves as a
+ridge regression with $\beta\simeq T\epsilon^2$ \citep{Bishop1995}.
+Regularization is not a detail: as we will see, it decides where the
+\emph{unconstrained} directions of $\Wout$ point, and with them the
+stability of the closed-loop network.
+
+\subsection{Why it works: reservoir computing as an AR model}
+\label{sec:AR}
+
+Inserting the echo \eqref{eq:echo} into the readout \eqref{eq:readout} gives
+\begin{equation}
+  \bx(t) \;\approx\; \int_0^\infty \bG(u)\,\bx(t-u)\,\D u,
+  \qquad
+  \bG(u) = \frac{1}{\tau}\,\Wout e^{(\bW-\bI)u/\tau}\Win
+  \in\mathbb{R}^{M\times M} :
+  \label{eq:AR}
+\end{equation}
+the trained reservoir is a continuous-time auto-regressive (AR) model, which
+predicts the present of the observables as a linear filter of their past
+\citep{DiAntonio2026,Bollt2021,Gauthier2021}. Diagonalizing the random matrix,
+$\bW = \bQ\bL\bQ^{-1}$, with right eigenvectors $\bq_n$ (columns of $\bQ$),
+left eigenvectors $\bp_n\T$ (rows of $\bQ^{-1}$, $\bp_n\T\bq_m =
+\delta_{nm}$) and eigenvalues $\lambda_n$, the AR kernel is a sum of $N$
+exponential modes,
+\begin{equation}
+  \bG(u) \;=\; \sum_{n=1}^{N} \bJ_n\, e^{\sigma_n u},
+  \qquad
+  \bJ_n \;=\; \frac{1}{\tau}\,\Wout\bq_n\,\bp_n\T\Win ,
+  \label{eq:kernel}
+\end{equation}
+with $\sigma_n$ the open-loop poles \eqref{eq:openpoles} and $\bJ_n$
+rank-one $M\times M$ matrices (the factor $1/\tau$ is absorbed in $\bJ_n$
+in \citep{DiAntonio2026}). Three remarks are in order.
+\begin{remark}
+The only free parameters are the $MN$ elements of $\Wout$: the exponents
+$\sigma_n$ of the kernel are \emph{not} fitted, they are fixed by the random
+reservoir. Learning amounts to choosing how much each of the available
+exponentials contributes to the kernel, through a linear regression.
+\end{remark}
+\begin{remark}
+The order of the equivalent AR model is at most $N$, but it is usually much
+smaller, since most $\bJ_n$ are negligible: a few modes suffice to
+describe a low-dimensional dynamics.
+\end{remark}
+\begin{remark}
+A good reservoir has a spectrum $\{\sigma_n\}$ covering the time scales of
+the observed system: the disk of radius $g/\tau$ centered on $-1/\tau$
+must overlap the relevant range of decay rates and frequencies.
+\end{remark}
+
+\subsection{Closing the loop: the digital twin}
+\label{sec:closedloop}
+
+If the readout reproduces the observables, nothing prevents us from
+replacing the input $\bx(t)$ with its reconstruction $\Wout\br(t)$. The
+network then evolves autonomously,
+\begin{equation}
+  \tau\,\dot{\br} \;=\; -\br + \Wt\,\br,
+  \qquad
+  \Wt \;=\; \bW + \Win\Wout ,
+  \label{eq:closedloop}
+\end{equation}
+and its readout $\Wout\br(t)$ is expected to continue the time series of
+the observables beyond the learning period: the lRNN has become a
+generative model, a \emph{digital twin} of the observed system (as seen
+through its observables). Note that closing the loop modifies the recurrent
+matrix by the rank-$M$ term $\Win\Wout$ (code: \code{setClosedLoopRNN}): the
+learnt information is entirely encoded in this low-rank perturbation of the
+random reservoir.
+
+\subsection{Opening the box: poles and residues of the twin}
+\label{sec:stLT}
+
+Being linear, the twin \eqref{eq:closedloop} can be solved exactly. With the
+eigen-decomposition $\Wt = \Qt\widetilde{\bL}\Qt^{-1}$, the projections
+$\bv(t) = \Qt^{-1}\br(t)$ of the network state on the left eigenvectors
+$\widetilde{\bp}_k\T$ evolve as decoupled modes,
+\begin{equation}
+  v_k(t) \;=\; v_k(0)\,e^{\sigma_k t},
+  \qquad
+  \sigma_k \;=\; \frac{\tilde\lambda_k - 1}{\tau},
+  \qquad
+  v_k(0) = \widetilde{\bp}_k\T\br(0),
+  \label{eq:modes}
+\end{equation}
+and the reproduced observables are a superposition of these modes,
+\begin{equation}
+  x_j(t) \;=\; \sum_{k=1}^{N}\Xi_{jk}\,v_k(0)\,e^{\sigma_k t},
+  \qquad
+  \bXi = \Wout\Qt .
+  \label{eq:decomposition}
+\end{equation}
+In the Laplace domain,
+\begin{equation}
+  \LT\{x_j\}(s) \;=\; \sum_{k=1}^{N}\frac{\Xi_{jk}\,v_k(0)}{s-\sigma_k} ,
+  \label{eq:LT}
+\end{equation}
+so that the $\sigma_k$ are the \emph{poles} of the Laplace transform of the
+reproduced observables and $\Xi_{jk}v_k(0)$ their \emph{residues}: the
+residue size measures the relevance of the $k$-th mode for the observable
+$x_j$, given the initial state $\br(0)$ \citep{DiAntonio2026}. Each
+mode is an exponentially damped ($\RE\sigma_k<0$) or growing
+($\RE\sigma_k>0$) oscillation at angular frequency $\IM\sigma_k$; real
+matrices give complex modes in conjugate pairs, with complex-conjugate
+residues, so that the sum \eqref{eq:decomposition} is real. Since the
+$v_k(t)$ evolve linearly in time and are functionals of the observables'
+history, they provide a finite approximation of the eigenfunctions of the
+Koopman operator of the observed system, and the $\sigma_k$ of its spectrum
+\citep{Koopman1931,Brunton2022,DiAntonio2026}. This is the decomposition
+implemented in \code{stLTResidues} (\code{LTJ = (Wout*V).*(W'*X0).'}, with
+\code{V} $=\Qt$, \code{W'} $=\Qt^{-1}$ and \code{X0} $=\br(0)$), and its
+inverse in \code{invStLT}.
+
+The open-loop (AR) and closed-loop descriptions are two faces of the same
+object. The Laplace transform of the AR kernel \eqref{eq:AR} is
+$\widehat{\bG}(s) = \Wout(s\tau\bI-\bW+\bI)^{-1}\Win$, and Sylvester's
+determinant identity gives
+\begin{equation}
+  \det\!\big[\bI_M - \widehat{\bG}(s)\big]
+  \;=\; \frac{\det\!\big[s\tau\bI - \Wt + \bI\big]}
+             {\det\!\big[s\tau\bI - \bW + \bI\big]} :
+  \label{eq:sylvesterdet}
+\end{equation}
+the zeros of $\det[\bI_M-\widehat{\bG}(s)]$, i.e.\ the poles of the
+AR model, are exactly the closed-loop poles $\sigma_k$ of
+Eq.~\eqref{eq:modes} (cf.\ Sect.~4.7 of \citep{DiAntonio2026}).
+
+\subsection{Two practical caveats}
+\label{sec:caveats}
+
+\paragraph{Marginal stability.}
+A deterministic linear system can sustain a non-decaying dynamics only with
+poles exactly on the imaginary axis. Any learning error moves them slightly
+to the left (the twin slowly dies out) or to the right (it slowly explodes).
+Deterministic lRNNs are therefore excellent short-term forecasters and
+interpretable models, but long-term generators of sustained activity only
+up to a time set by $1/|\RE\sigma_k|$ of the leading modes. The cure ---
+endogenous noise in the units, turning the twin into a stochastic process
+\citep{DiAntonio2026} --- will be the subject of Part II.
+
+\paragraph{The integrator is part of the model.}
+The poles \eqref{eq:modes} are those of the continuous-time
+Eq.~\eqref{eq:closedloop}. If the network is simulated with a fixed-step
+scheme, e.g.\ Euler with step $\Delta t$, the simulated system is the map
+$\br \mapsto [\bI + \Delta t(\Wt-\bI)/\tau]\,\br$, whose effective poles
+are $\ln(1+\Delta t\,\sigma_k)/\Delta t \neq \sigma_k$; and since $\Wout$ is
+learnt on the simulated states, the regression compensates for the
+integrator. The learnt network is then a good twin \emph{of the discretized
+dynamics}, while the continuous-time poles are biased. Either the poles are
+computed consistently with the scheme, or the network is integrated with an
+accurate adaptive solver, as done here (\code{ode45} with tight tolerances,
+see Sect.~\ref{sec:sinus_sanity}).
+
+%=====================================================================
+\section{First benchmark: the harmonic oscillator}
+\label{sec:sinus}
+%=====================================================================
+
+\subsection{The observed system}
+\label{sec:sinus_system}
+
+The system to be replicated is a harmonic oscillator,
+\begin{equation}
+  \ddot{x} = -\omega_0^2\,x,
+  \qquad\Leftrightarrow\qquad
+  \frac{\D}{\D t}\begin{pmatrix}x\\ \dot x/\omega_0\end{pmatrix}
+  = \begin{pmatrix}0 & \omega_0\\ -\omega_0 & 0\end{pmatrix}
+    \begin{pmatrix}x\\ \dot x/\omega_0\end{pmatrix},
+  \label{eq:oscillator}
+\end{equation}
+observed through its position only: $M=1$, $x(t) = \sin(\omega_0 t)$. Although linear, deterministic and autonomous, it is
+\emph{partially observed}: the velocity is hidden, and a single snapshot of
+$x$ does not determine the future, which needs to be inferred from the
+history of the observable. Its exact spectrum is the pair of eigenvalues
+$\pm i\omega_0$ on the imaginary axis, and the observed time series is
+\begin{equation}
+  x(t) \;=\; \sin(\omega_0 t + \varphi)
+  \;=\; \frac{e^{i\varphi}}{2i}\,e^{i\omega_0 t}
+  \;-\; \frac{e^{-i\varphi}}{2i}\,e^{-i\omega_0 t} .
+  \label{eq:sinmodes}
+\end{equation}
+A perfect twin must therefore have two poles $\sigma=\pm i\omega_0$ with
+residues $\mp\frac{i}{2}e^{\pm i\varphi}$ (of size $1/2$), and all the
+other residues equal to zero. This is the yardstick against which we will
+measure the inferred lRNN.
+
+\subsection{Protocol and parameters}
+\label{sec:sinus_protocol}
+
+The benchmark is run by \code{0.HarmonicOscil/Summary.m}, which
+calls in sequence \code{testSinusReconstrLRNN} (reservoir, learning,
+closed-loop test), \code{ResiduesAndPolesLRNN\_\allowbreak ClosedLoop} (poles and
+residues) and \code{SanityCheck} (inverse Laplace transform vs.\
+simulation). The parameters are listed in Table~\ref{tab:sinus_params}.
+The reservoir is first driven by the sinusoid for a transient of 1\,s,
+starting from $\br=\bm{0}$; the readout is then learnt on the following
+2\,s (10 periods), sampled on a slightly jittered grid
+(\code{resampleTimeSpan}) to improve the conditioning of the regression;
+finally the loop is closed and the twin evolves autonomously for another
+2\,s (test phase), starting from the state $\br(0)$ reached at the end of
+the learning period. Times are referred to the beginning of the learning
+period, so that $\varphi = 0$ at the beginning of the test.
+
+\begin{table}[!ht]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Parameter} & \textbf{Value} & \textbf{Code} \\
+\midrule
+number of units $N$                    & 100                      & \code{Options.NetSize} \\
+unit time constant $\tau$              & 10\,ms                   & \code{Options.Tau} \\
+spectral radius of $\bW$, $g$          & 0.8                      & \code{Options.StdWinter} \\
+input weight scale $g_{\mathrm{in}}$   & 0.0625                   & \code{Options.StdWin} \\
+oscillation period $2\pi/\omega_0$     & $20\tau = 0.2$\,s (5\,Hz) & \code{Options.SinPeriod} \\
+transient                              & 1\,s ($100\tau$, rounded to periods) & \code{TransientPeriod} \\
+learning period                        & 2\,s (10 periods)        & \code{LearningPeriod} \\
+learning samples $T$                   & 667 (step $\simeq 3$\,ms, jittered) & \code{resampleTimeSpan} \\
+regularization noise $\epsilon$        & 1\% of std of $\br$      & \code{NoiseForLearning} \\
+test period                            & 2\,s, sampled every $\tau/20$ & \code{TestingPeriod} \\
+integrator                             & \code{ode45}, rel./abs.\ tol.\ $10^{-6}/10^{-9}$ & \code{opts} \\
+\bottomrule
+\end{tabular}
+\caption{Parameters of the harmonic oscillator benchmark
+(\code{testSinusReconstrLRNN.m}, v3.1).}
+\label{tab:sinus_params}
+\end{table}
+
+With $g = 0.8$ the open-loop poles fill the disk of radius $80$\,s$^{-1}$
+centered on $-100$\,s$^{-1}$ (red circle in Fig.~\ref{fig:poles}b): the
+slowest one has $\RE\sigma = -25.6$\,s$^{-1}$, so that
+$\tau_{\mathrm{mem}}\simeq 39$\,ms and after the 1\,s transient the initial
+condition is forgotten by a factor $e^{-25.6}\approx 10^{-11}$. The
+frequency of the oscillator, $\omega_0/2\pi = 5$\,Hz, lies within the
+frequency range spanned by the reservoir modes ($\pm 12.7$\,Hz).
+
+\subsection{Geometry of the driven reservoir}
+\label{sec:sinus_geometry}
+
+After the transient, Eq.~\eqref{eq:echo} with $x(t) =
+\IM e^{i\omega_0 t}$ gives the forced response
+\begin{equation}
+  \br(t) = \IM\!\big[\bz\,e^{i\omega_0 t}\big]
+  = \RE\bz\;\sin\omega_0 t + \IM\bz\;\cos\omega_0 t ,
+  \qquad
+  \bz = \big(i\omega_0\tau\,\bI - \bW + \bI\big)^{-1}\Win ,
+  \label{eq:forced}
+\end{equation}
+where the complex vector $\bz\in\mathbb{C}^N$ is the transfer function of
+the reservoir at the frequency $\omega_0$. The $N$-dimensional network
+state moves on an ellipse lying in the \emph{two-dimensional} plane spanned
+by $\RE\bz$ and $\IM\bz$. In fact, $\sin\omega_0 t = x$ and
+$\cos\omega_0 t = \dot x/\omega_0$: Eq.~\eqref{eq:forced} is a linear
+embedding of the \emph{full} state of the oscillator, hidden velocity
+included, into the reservoir --- the echo of the past positions has
+reconstructed the velocity. The principal component analysis of the network
+states during the learning period confirms this picture
+(Fig.~\ref{fig:pca}a): two components explain the whole variance (86.7\% and
+13.3\%), and the states deviate from the plane of Eq.~\eqref{eq:forced} by
+at most $1.4\cdot10^{-8}$ in relative terms. A consequence is that $\bR\bR\T$ has
+rank two: the regression \eqref{eq:regression} constrains $\Wout$ only
+within this plane, and the regularization selects the remaining $N-2$
+components (to zero, for the minimum-norm solution).
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{Sin_TutorialFig1_StateSpace}
+\caption{\textbf{State space of the driven reservoir.} \textbf{a},
+Cumulative variance explained by the principal components of the reservoir
+states during the learning period: two components explain the whole
+variance, the driven network lives on a plane. \textbf{b}, Activities
+$r_i(t)$ of the $N=100$ units of the autonomous twin at $t\simeq 50$\,ms
+into the test phase, simulated vs.\ computed from the inverse Laplace
+transform of Eq.~\eqref{eq:modes} (correlation 1.00000; dotted, identity
+line).}
+\label{fig:pca}
+\end{figure}
+
+\subsection{Learning and forecasting}
+\label{sec:sinus_forecast}
+
+The learnt readout ($\|\Wout\| = 2.1$) reproduces the observable during the
+learning period with a relative root-mean-square error of 0.003\%
+(Fig.~\ref{fig:forecast}a, black and red). Once the loop is closed, the twin
+continues the oscillation autonomously for the whole test period (blue),
+with a relative error of 0.22\% over 2\,s (10 periods) and a correlation
+with the expected sinusoid $\rho > 0.99999$ (Fig.~\ref{fig:forecast}c,f);
+the phase portrait
+($x$ vs.\ $\dot x/\omega_0$, Fig.~\ref{fig:forecast}b) is a circle, as expected for a
+harmonic oscillator. The error, of order $10^{-3}$, grows slowly in time
+(Fig.~\ref{fig:forecast}d,e): this is the signature of the marginal
+stability discussed in Sect.~\ref{sec:caveats}, which we now explain.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{Sin_TutorialFig2_Forecast}
+\caption{\textbf{Learning and forecasting the harmonic oscillator.}
+\textbf{a}, Observable $x(t)$ (black dots), its reconstruction
+$\Wout\br(t)$ during the learning period ($0 < t < 200\tau$, red) and the
+output of the autonomous closed-loop twin during the test phase (blue).
+\textbf{b}, Phase portrait ($x$, $\dot x/\omega_0$) of the autonomous
+output. \textbf{c}, Expected (black) and reproduced (red dashed) observable
+in the test phase. \textbf{d}, Absolute and \textbf{e}, signed difference
+between reproduced and expected observable: the error grows slowly, a
+signature of the marginal stability of the twin. \textbf{f}, Correlation
+between expected and reproduced observable.}
+\label{fig:forecast}
+\end{figure}
+
+\subsection{Why the twin oscillates}
+\label{sec:sinus_why}
+
+The closed-loop spectrum can be understood exactly. By definition of $\bz$,
+Eq.~\eqref{eq:forced}, $(\bW-\bI)\bz = i\omega_0\tau\,\bz - \Win$. If the
+readout is perfect on the forced response, $x = \Wout\br$ for all $t$
+implies $\Wout\bz = 1$, and then
+\begin{equation}
+  \Wt\,\bz \;=\; \bW\bz + \Win\,(\Wout\bz)
+  \;=\; (1 + i\omega_0\tau)\,\bz .
+  \label{eq:eigz}
+\end{equation}
+The forced response $\bz$ is an \emph{eigenvector} of the closed-loop matrix,
+with eigenvalue $\tilde\lambda = 1+i\omega_0\tau$, i.e.\ pole
+$\sigma = (\tilde\lambda-1)/\tau = i\omega_0$ --- together with its complex
+conjugate: learning has placed a pair of poles exactly where the harmonic
+oscillator has its spectrum, whatever the random reservoir. With a
+residual readout error $\varepsilon \equiv \Wout\bz - 1$,
+Eq.~\eqref{eq:eigz} acquires the extra term $\varepsilon\,\Win$, and the
+pole moves away from the imaginary axis by an amount of order
+$|\varepsilon|/\tau$. In the run of Fig.~\ref{fig:forecast},
+$\Wout\bz = 1 + 2.9\cdot10^{-5} + 1.5\cdot10^{-5}i$ and the leading pole pair
+is $\sigma = 0.0019 \pm 31.4157\,i$\,s$^{-1}$, vs.\ $\omega_0 =
+31.4159$\,s$^{-1}$: a slightly \emph{unstable} oscillator, whose amplitude
+would grow by a factor $e$ in about 540\,s. On the 2\,s of the test this is
+invisible, but it shows that the stability of a deterministic twin of a
+sustained oscillation is a matter of learning precision, not of design.
+
+\subsection{Poles and residues of the twin}
+\label{sec:sinus_poles}
+
+The full pole--residue decomposition \eqref{eq:LT} of the twin, computed
+from the state $\br(0)$ at the end of the learning period, is shown in
+Fig.~\ref{fig:poles}. Two features stand out:
+\begin{itemize}
+\item \textbf{One relevant pair of modes.} The poles $\sigma = 0.0019 \pm
+  31.4157\,i$\,s$^{-1}$ ($f = 5.000$\,Hz) carry residues $\mp 0.5000\,i$
+  (up to $10^{-5}$), exactly the ones of $\sin(\omega_0 t)$ predicted by
+  Eq.~\eqref{eq:sinmodes} with $\varphi=0$. The next largest residue is
+  $2.5\cdot10^{-6}$: only 2 out of the $N = 100$ modes have residues above
+  $10^{-3}$.
+\item \textbf{The other 98 modes are silent.} They stay inside the disk of
+  the random reservoir (their largest real part is $-27.4$\,s$^{-1}$, close
+  to the $-25.6$\,s$^{-1}$ of the open-loop reservoir): the rank-one
+  perturbation $\Win\Wout$ has moved essentially only the pair of
+  Eq.~\eqref{eq:eigz}. Their residues vanish because the initial state
+  $\br(0)$ lies in the plane spanned by $\RE\bz$ and $\IM\bz$ (to a
+  relative precision $3\cdot10^{-9}$), which is the invariant subspace of
+  the relevant pair, and left and right eigenvectors are biorthogonal:
+  $v_k(0) = \widetilde{\bp}_k\T\br(0) \simeq 0$ for every mode $k$ outside
+  the pair.
+\end{itemize}
+In other words, the lRNN has \emph{identified} the two-dimensional linear
+system \eqref{eq:oscillator} hidden behind a one-dimensional observable,
+embedding it into an $N$-dimensional network whose remaining degrees of
+freedom are dynamically present but irrelevant for the reproduced
+observable. The same picture --- a small set of relevant modes moved
+toward the imaginary axis, out of a bulk of irrelevant modes inherited from
+the random reservoir --- is found in much more complex settings, from
+nonlinear benchmarks to resting-state fMRI \citep{DiAntonio2026}.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{Sin_TutorialFig3_PolesResidues}
+\caption{\textbf{Pole--residue decomposition of the twin.} \textbf{a},
+Residues $\Xi_{1k}v_k(0)$ of the $N = 100$ modes in the complex plane (red
+circle: their standard deviation): two residues $\mp i/2$, all the others
+$\simeq 0$. \textbf{b}, Poles $\sigma_k$ (imaginary part in Hz), colored by
+the size of their residues; red circle, image $(g\,e^{i\vartheta}-1)/\tau$ of
+the disk of radius $g$ containing the eigenvalues of the random reservoir;
+dotted line, imaginary axis. The two black poles at $\pm5$\,Hz on the
+imaginary axis are the harmonic oscillator.}
+\label{fig:poles}
+\end{figure}
+
+\subsection{Sanity check of the decomposition}
+\label{sec:sinus_sanity}
+
+Finally, the decomposition can be checked against the simulated autonomous
+dynamics (\code{SanityCheck.m}, \code{plotStLTSanityCheck}). The inverse
+Laplace transform \eqref{eq:decomposition} reproduces the simulated output
+of the twin with a maximum relative error $6.7\cdot10^{-7}$ over the whole
+test, its imaginary part being at the level of roundoff
+($3\cdot10^{-16}$) (Fig.~\ref{fig:sanity}a); at the level of the
+single units, the activities predicted by Eq.~\eqref{eq:modes} coincide
+with the simulated ones (Fig.~\ref{fig:pca}b); and the projections
+$v_k(t)$ of the simulated network state on the left eigenvectors of the
+relevant modes evolve as $v_k(0)e^{\sigma_k t}$ (Fig.~\ref{fig:sanity}b).
+
+This agreement relies on integrating the network consistently with the
+continuous-time model (Sect.~\ref{sec:caveats}). In a previous version of
+the benchmark the network was integrated with the Euler method with step
+$\tau/20$: the learnt twin still reproduced the sinusoid with a sub-percent
+error, but its continuous-time leading poles were $-0.245\pm31.42\,i$\,s$^{-1}$
+(Euler-equivalent poles $+0.0019\pm31.42\,i$\,s$^{-1}$), so that the inverse
+Laplace transform decayed with a time constant of about 4\,s and missed
+the simulated output by 38\% at the end of the test.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{Sin_TutorialFig4_SanityCheck}
+\caption{\textbf{Sanity check of the decomposition.} \textbf{a},
+Simulated autonomous output of the twin (black) vs.\ real (red dashed) and
+imaginary (blue dashed) part of the inverse Laplace transform of its
+pole--residue decomposition (maximum relative error $6.7\cdot10^{-7}$).
+\textbf{b}, Real (red) and imaginary (blue) parts of the projections
+$v_k(t)$ of the simulated network state on the four modes with the largest
+residues, vs.\ $v_k(0)e^{\sigma_k t}$ (black dotted, superimposed).}
+\label{fig:sanity}
+\end{figure}
+
+\subsection{Take-home messages}
+\label{sec:sinus_takehome}
+
+\begin{enumerate}
+\item A random linear reservoir driven by an observable stores an
+  \emph{echo} of its history; for an autonomous system this echo embeds the
+  full state of the system, hidden variables included (here, the velocity).
+\item Learning a linear readout by linear regression turns the reservoir
+  into a continuous-time AR model whose kernel is a combination of the
+  reservoir's exponential modes.
+\item Closing the loop yields a linear digital twin, whose
+  pole--residue decomposition identifies the spectrum of the observed system
+  (here, $\pm i\omega_0$) and its relevance (here, residues $\mp i/2$),
+  while the bulk of irrelevant modes inherited from the reservoir is
+  silent.
+\item A deterministic twin of a sustained dynamics is marginally stable:
+  its poles sit on the imaginary axis only up to the learning precision.
+\item The numerical integrator is part of the model, and must be
+  consistent with the continuous-time theory used to read the poles.
+\end{enumerate}
+
+%=====================================================================
+\section{Second benchmark: a forced random linear network}
+\label{sec:frln}
+%=====================================================================
+
+The harmonic oscillator has a single pair of purely imaginary poles, and
+the driven reservoir lives on a plane. We now consider a richer,
+higher-dimensional but still linear and deterministic system, with both
+relaxing and oscillating modes, of which only a part is observed. It allows
+us to introduce the central object of the theory --- a \emph{Sylvester
+equation} linking the state of the observed system to the state of the
+reservoir --- and to understand what controls the quality of the inferred
+poles and residues.
+
+\subsection{The observed system}
+\label{sec:frln_system}
+
+The observed system is a dissipative network of $N_s$ linear units with
+random couplings, driven by two sinusoids at incommensurable frequencies,
+\begin{equation}
+  \tau_s\,\dot{\by} \;=\; -\by + \bJ_s\by
+  + \bu_1\,a\sin\omega_1 t + \bu_2\,a\sin\omega_2 t ,
+  \qquad \frac{\omega_2}{\omega_1} = \frac{1+\sqrt{5}}{2},
+  \label{eq:frln}
+\end{equation}
+where the couplings $(\bJ_s)_{ij}$ are independent Gaussian variables with
+zero mean and variance $g_s^2/N_s$, and the input vectors $\bu_{1,2}$ have
+independent $\mathcal{N}(0,1)$ entries. With $g_s = 0.8 < 1$ the
+unforced network ($a = 0$) has the single stable fixed point $\by = \bm{0}$;
+the forcing keeps it in a stable but non-relaxing regime, with a
+non-trivial power spectral density (Fig.~\ref{fig:frln_twin}b). Only
+$M = 4$ of the $N_s = 8$ units are observed, $\bx = (y_1,\dots,y_M)$: the
+system is again \emph{partially observed}. Since the input scale
+$g_{\mathrm{in}}$ of the reservoir and the forcing amplitude $a$ play
+redundant roles (the reservoir is linear), we set $a = 1$.
+
+Although forced, the system is autonomous and linear in an augmented phase
+space. Let $\bz = (\sin\omega_1 t, \cos\omega_1 t, \sin\omega_2 t,
+\cos\omega_2 t)\T$ be the state of the two forcing oscillators, which obey
+$\dot\bz = \bOmS\bz$ with $\bOmS = \mathrm{diag}(\bm{R}_{\omega_1},
+\bm{R}_{\omega_2})$, $\bm{R}_\omega = \bigl(\begin{smallmatrix} 0 & \omega\\
+-\omega & 0\end{smallmatrix}\bigr)$.\footnote{The symbols $\bz$, $\bv$ and
+$\bJ_s$ of this section should not be confused with the forced response
+$\bz$ of Eq.~\eqref{eq:forced}, the mode projections $v_k$ of
+Eq.~\eqref{eq:modes} and the rank-one matrices $\bJ_n$ of
+Eq.~\eqref{eq:kernel}.} In the augmented state $\bv = (\by, \bz)\in
+\mathbb{R}^{N_s+4}$ the observed system and its observables are
+\begin{equation}
+  \dot\bv \;=\; \bLs\,\bv ,
+  \qquad
+  \bLs \;=\; \begin{pmatrix} (\bJ_s - \bI)/\tau_s & \bB \\ \bm{0} & \bOmS \end{pmatrix},
+  \qquad
+  \bx \;=\; \bC\,\bv ,
+  \label{eq:frln_L}
+\end{equation}
+with $\bB = (a/\tau_s)\,[\bu_1, \bm{0}, \bu_2, \bm{0}]$ and $\bC = [\bI_M,
+\bm{0}]$ selecting the observed units. The matrix $\bLs$, the linear
+``force'' driving the augmented state, is block triangular, and has
+$N_s+4 = 12$ eigenvalues $\phi_k$: the $N_s$ eigenvalues of $(\bJ_s -
+\bI)/\tau_s$, all with negative real part (relaxing modes), and $\pm
+i\omega_1$, $\pm i\omega_2$ (forcing modes). These are the poles of the
+Laplace transform of $\bx(t)$, that the lRNN should identify. Denoting by
+$\bm{\phi}_k$ the right eigenvectors of $\bLs$ and by
+$\tilde{\bm{\phi}}_k\T$ the left ones ($\tilde{\bm\phi}_k\T\bm\phi_{k'} =
+\delta_{kk'}$), the observables are
+\begin{equation}
+  \bx(t) \;=\; \bC e^{\bLs t}\bv(0)
+  \;=\; \sum_{k=1}^{N_s+4} (\bC\bm\phi_k)\,(\tilde{\bm\phi}_k\T\bv(0))\,
+  e^{\phi_k t} ,
+  \label{eq:frln_residues}
+\end{equation}
+so that the exact residues are $(\bC\bm\phi_k)(\tilde{\bm\phi}_k\T\bv(0))$,
+to be compared with the residues $\Xi_{jk}v_k(0)$ of the twin,
+Eq.~\eqref{eq:LT}.
+
+\subsection{Synchronization of the reservoir: a Sylvester equation}
+\label{sec:sylvester}
+
+\paragraph{The invariant mapping.}
+Since both the observed system \eqref{eq:frln_L} and the reservoir
+\eqref{eq:lRNN} driven by $\bx = \bC\bv$ are linear, we can look for a
+\emph{linear} relation between their states,
+\begin{equation}
+  \br(t) \;=\; \bP\,\bv(t) , \qquad \bP\in\mathbb{R}^{N\times(N_s+4)} ,
+  \label{eq:rPv}
+\end{equation}
+which is preserved by the joint dynamics. Differentiating
+Eq.~\eqref{eq:rPv} and using $\dot\bv = \bLs\bv$ on the left and
+Eq.~\eqref{eq:lRNN} on the right gives $\tau\bP\bLs\bv = (\bW - \bI)\bP\bv
++ \Win\bC\bv$, which must hold for every $\bv$, i.e.
+\begin{equation}
+  \boxed{\;(\bW - \bI)\,\bP \;-\; \tau\,\bP\,\bLs \;=\; -\,\Win\bC\;}
+  \label{eq:sylvester}
+\end{equation}
+This is a \emph{Sylvester equation} for the unknown matrix $\bP$.
+
+\paragraph{What a Sylvester equation is.}
+A Sylvester equation \citep{Sylvester1884} is a linear matrix equation of
+the form $\bm{A}\bm{X} + \bm{X}\bm{D} = \bm{H}$, with $\bm{A}$
+($n\times n$), $\bm{D}$ ($m\times m$) and $\bm{H}$ ($n\times m$) given, and
+$\bm{X}$ ($n\times m$) unknown; here $\bm{A} = \bW - \bI$, $\bm{D} =
+-\tau\bLs$ and $\bm{H} = -\Win\bC$. Although it looks unusual, it is
+just a linear system for the $nm$ entries of $\bm{X}$: stacking the
+columns of $\bm X$ in the vector $\mathrm{vec}(\bm X)$, it reads
+$(\bI_m\otimes\bm A + \bm D\T\otimes\bI_n)\,\mathrm{vec}(\bm X) =
+\mathrm{vec}(\bm H)$. The eigenvalues of the $nm\times nm$ matrix in
+brackets are all the sums $\alpha_i + \delta_j$ of the eigenvalues of
+$\bm A$ and $\bm D$, so that \emph{the solution exists and is unique if and
+only if $\bm A$ and $-\bm D$ have no common eigenvalue}. For
+Eq.~\eqref{eq:sylvester} this condition reads
+\begin{equation}
+  \frac{\lambda_n - 1}{\tau} \;\neq\; \phi_k
+  \qquad \forall\, n, k :
+  \label{eq:nonresonance}
+\end{equation}
+no open-loop pole of the reservoir, Eq.~\eqref{eq:openpoles}, may coincide
+with a pole of the observed system (non-resonance). In practice $\bP$ is
+computed with the Bartels--Stewart algorithm \citep{BartelsStewart1972}
+(MATLAB \code{sylvester}, used in \code{sylvesterMap}), but its meaning is
+best seen mode by mode: applying Eq.~\eqref{eq:sylvester} to an eigenvector
+$\bm\phi_k$ of $\bLs$,
+\begin{equation}
+  \bP\bm\phi_k \;=\; \big[(1 + \tau\phi_k)\bI - \bW\big]^{-1}\Win\,\bC\bm\phi_k .
+  \label{eq:Pmodes}
+\end{equation}
+Each mode of the observed system is mapped onto the reservoir by the
+transfer function of the reservoir evaluated at its own pole $\phi_k$:
+the column $\bP\bm\phi_k$ is the ``echo'' of the mode $k$. For the harmonic
+oscillator, with the single pole pair $\pm i\omega_0$, Eq.~\eqref{eq:Pmodes}
+reduces to the forced response $\bz$ of Eq.~\eqref{eq:forced}.
+
+\paragraph{A control-theory view: the reservoir as a state observer.}
+Eq.~\eqref{eq:sylvester} has a well-known meaning in control theory. Define
+the \emph{error} between the actual reservoir state and its target,
+$\be(t) = \br(t) - \bP\bv(t)$. From Eqs.~\eqref{eq:lRNN} and
+\eqref{eq:frln_L},
+\begin{equation}
+  \tau\,\dot\be \;=\; (\bW - \bI)\,\be
+  \;+\; \underbrace{\big[(\bW - \bI)\bP - \tau\bP\bLs + \Win\bC\big]}_{
+  \text{residual of Eq.~\eqref{eq:sylvester}}}\,\bv .
+  \label{eq:error}
+\end{equation}
+We want $\be(t)\to\bm{0}$ whatever the initial states $\bv(0)$ and
+$\br(0)$, i.e.\ we want the reservoir state to become a known linear
+function of the full (and partially hidden) state of the observed system.
+This is exactly the problem of designing a \emph{Luenberger observer}
+\citep{Luenberger1964,Luenberger1971}: a dynamical system $\dot{\bm\xi} =
+\bm A_\xi\bm\xi + \bm G\bx$, fed by the measurements $\bx = \bC\bv$ of a linear
+plant $\dot\bv = \bLs\bv$, whose state converges to $\bm T\bv$ if $\bm T\bLs
+- \bm A_\xi\bm T = \bm G\bC$ (the ``Sylvester observer equation'') and $\bm A_\xi$
+is stable. Dividing Eq.~\eqref{eq:sylvester} by $\tau$ shows that the
+reservoir is such an observer, with $\bm A_\xi = (\bW - \bI)/\tau$, $\bm G =
+\Win/\tau$ and $\bm T = \bP$. The difference with control theory is that
+here $\bm A_\xi$ and $\bm G$ are not designed: they are random, and the
+learning will be confined to the readout. The error vanishes if:
+\begin{enumerate}
+\item \emph{The residual vanishes}: $\bP$ solves Eq.~\eqref{eq:sylvester},
+  which requires the non-resonance condition \eqref{eq:nonresonance}.
+  Then the forcing term of Eq.~\eqref{eq:error} disappears for every
+  $\bv$.
+\item \emph{The observer is stable}: all the eigenvalues of $(\bW -
+  \bI)/\tau$ have negative real part ($g < 1$). Then $\be(t) = e^{(\bW -
+  \bI)t/\tau}\be(0)$ decays exponentially, with the memory time
+  $\tau_{\mathrm{mem}}$ of Sect.~\ref{sec:reservoir}: this is the echo state
+  property of Sect.~\ref{sec:echo}, seen from the error side
+  (Fig.~\ref{fig:frln_twin}f).
+\item \emph{The observer reconstructs the full state}: for $\bv$ to be
+  recoverable from $\br = \bP\bv$, $\bP$ must have full column rank,
+  $\mathrm{rank}\,\bP = N_s + 4$. This requires $N \geq N_s + 4$ and two
+  structural conditions: the pair $(\bLs, \bC)$ must be
+  \emph{observable} (every mode of the observed system must be visible in
+  $\bx$, i.e.\ $\bC\bm\phi_k \neq \bm 0$; otherwise $\bP\bm\phi_k = \bm 0$ by
+  Eq.~\eqref{eq:Pmodes}), and the pair $(\bW, \Win)$ must be
+  \emph{controllable} (every mode of the reservoir must be reachable by the
+  input). These conditions are necessary \citep{deSouza1981}; for random
+  $\bW$ and $\Win$ they are generically also sufficient.
+\end{enumerate}
+In our benchmark all of them hold: the reservoir poles fill the disk of
+radius $g/\tau$ around $-1/\tau$ (real parts $\lesssim -6.7$\,s$^{-1}$),
+far from the system poles (real parts $\geq -1.4$\,s$^{-1}$), and $\bP$ has
+full rank $12$.
+
+\paragraph{From the observer to the twin.}
+If $\bP$ has full column rank, a readout reproducing the observables
+exactly exists: any $\Wout$ with
+\begin{equation}
+  \Wout\bP \;=\; \bC
+  \label{eq:WoutP}
+\end{equation}
+(for instance $\Wout = \bC\bP^{+}$) gives $\Wout\br = \bC\bv = \bx$ once
+$\be = \bm 0$. Closing the loop, Eqs.~\eqref{eq:sylvester} and
+\eqref{eq:WoutP} give
+\begin{equation}
+  (\Wt - \bI)\,\bP \;=\; (\bW - \bI)\bP + \Win\bC \;=\; \tau\,\bP\bLs
+  \quad\Longrightarrow\quad
+  \Wt\,\bP\bm\phi_k \;=\; (1 + \tau\phi_k)\,\bP\bm\phi_k :
+  \label{eq:frln_closed}
+\end{equation}
+the range of $\bP$ is invariant under the closed-loop dynamics, the vectors
+$\bP\bm\phi_k$ are eigenvectors of $\Wt$, and the twin has \emph{all} the
+$N_s + 4$ poles $\sigma_k = (\tilde\lambda_k - 1)/\tau = \phi_k$ of the
+observed system. Moreover, starting from $\br(0) = \bP\bv(0)$, its residues
+coincide with the exact ones, Eq.~\eqref{eq:frln_residues}. This is the
+generalization of Eq.~\eqref{eq:eigz}. The remaining $N - N_s - 4$ poles
+depend on the components of $\Wout$ outside the range of $\bP$, which
+Eq.~\eqref{eq:WoutP} leaves free (they are fixed by the regularization), and
+are the silent bulk already met in Sect.~\ref{sec:sinus_poles}.
+
+\paragraph{Related work.}
+This observer picture of reservoir computing has recently been developed
+in the control literature. \citet{SaqibPadoan2026} derive the Sylvester
+equation and the invariant subspace $\br = \bP\bv$ for a linear reservoir
+driven by a linear signal generator, interpret the reservoir as a
+Luenberger observer, show that exact training embeds the signal generator
+in the closed loop (an ``internal model'', i.e.\ the poles of
+Eq.~\eqref{eq:frln_closed}), and that the remaining ``transverse'' modes
+are left free by training. They consider generators with purely imaginary
+poles (no transients) and extend the picture to nonlinear generators
+through Kazantzis--Kravaris/Luenberger observers
+\citep{KazantzisKravaris1997,AndrieuPraly2006}. An integral expression of
+the synchronization map of continuous-time linear reservoirs is given by
+\citet{Hart2024}, and conditions under which fixed linear reservoirs embed
+the observed dynamics, of the Kalman type, by \citet{AlvarezLopez2026}; see
+also \citet{LuBassett2020} and \citet{Hart2025}.
+
+\paragraph{What learning can and cannot do.}
+The readout is not computed from $\bP$, which is unknown, but by regression
+on the sampled pairs $(\br(t), \bx(t))$, with $\br = \bP\bv + \be$. Two
+conditions follow. (i) The regression can enforce Eq.~\eqref{eq:WoutP} only
+along the directions of $\bv$ explored by the sample: the training data must
+excite all the $N_s + 4$ modes (\emph{persistent excitation}
+\citep{Ljung1999}). In the forced steady state only the four forcing modes
+survive, and the relaxing poles cannot be identified; their information is
+contained only in the transients, which decay. (ii) The observer error $\be$
+must be negligible on the learning samples, since no readout can represent
+it: a time $T_d$ of a few $\tau_{\mathrm{mem}}$ must be discarded at the
+beginning of each trajectory, while the transients of the observed system
+are still alive. Both conditions favor a reservoir whose memory is short
+compared with the relaxation times of the observed system, and a sample
+made of several independent transients.
+
+\subsection{The condition number of \texorpdfstring{$\bP$}{P}}
+\label{sec:condP}
+
+Even when all the conditions above hold, the twin is only as good as the
+readout, and the readout is only as good as $\bP$ is invertible. Let
+$s_1\geq s_2\geq\dots\geq s_{N_s+4} > 0$ be the singular values of $\bP$
+(the square roots of the eigenvalues of $\bP\T\bP$). Geometrically, $\bP$
+maps the unit sphere of the $\bv$ space onto an ellipsoid of the reservoir
+space, with semi-axes $s_i$. The \emph{condition number}
+\begin{equation}
+  \mathrm{cond}(\bP) \;=\; \frac{s_1}{s_{N_s+4}} \;=\; \|\bP\|\,\|\bP^{+}\|
+  \label{eq:condP}
+\end{equation}
+measures how elongated this ellipsoid is
+\citep{GolubVanLoan2013}: $\mathrm{cond}(\bP) = 1$ if all the directions of
+$\bv$ are represented in $\br$ with the same strength, $\mathrm{cond}(\bP)
+\gg 1$ if some combination of the modes of the observed system leaves only
+a faint trace in the reservoir.
+
+\paragraph{Why it matters.}
+The readout implicitly inverts $\bP$ (e.g.\ $\Wout = \bC\bP^{+}$, with
+$\|\bP^{+}\| = 1/s_{N_s+4}$). Any error $\delta\br$ in the reservoir state
+--- the residual observer error $\be$, the regularization noise added to the
+regressors, the round-off of floating point arithmetic --- translates into
+an error on the reconstructed state $\delta\bv = \bP^{+}\delta\br$ with
+\begin{equation}
+  \frac{\|\delta\bv\|}{\|\bv\|} \;\leq\; \mathrm{cond}(\bP)\,
+  \frac{\|\delta\br\|}{\|\br\|} :
+  \label{eq:condamp}
+\end{equation}
+relative errors are amplified by up to $\mathrm{cond}(\bP)$. On the poles:
+if the learnt readout satisfies $\Wout\bP = \bC + \bm{E}$, then
+Eq.~\eqref{eq:frln_closed} becomes $(\Wt - \bI)\bP = \tau\bP\bLs +
+\Win\bm{E}$, i.e.\ the twin restricted to the range of $\bP$ is $\bLs$
+perturbed by $\bP^{+}\Win\bm{E}/\tau$; the poles move by an amount
+proportional to this perturbation, further multiplied by the condition
+number of the eigenvectors of $\bLs$ (Bauer--Fike theorem
+\citep{BauerFike1960}). The precision of the inferred poles is thus roughly
+$\mathrm{cond}(\bP)$ times the relative precision of the readout. With
+$\mathrm{cond}(\bP)\sim 10^4$ and double precision arithmetic
+($\sim 10^{-16}$) there is plenty of room; with an observer error of
+$10^{-6}$ or a regularization of $10^{-4}$, much less.
+
+\paragraph{What makes $\bP$ ill-conditioned.}
+Eq.~\eqref{eq:Pmodes} gives the answer. If the reservoir is much faster
+than the observed system, $\tau|\phi_k| \ll 1 - g$, then
+$[(1+\tau\phi_k)\bI - \bW]^{-1} \simeq (\bI-\bW)^{-1} - \tau\phi_k
+(\bI-\bW)^{-2} + \dots$: to leading order all the modes are mapped by the
+same matrix, and they are distinguished only at order $\tau|\phi_k|$
+and higher. A too fast reservoir sees the observed system as quasi-static,
+and represents its dynamical content (the time derivatives of $\bx$, which
+carry the hidden variables) only in faint components of $\br$. Increasing
+$\tau$ or $g$ (i.e.\ the memory $\tau_{\mathrm{mem}} \approx \tau/(1-g)$)
+improves the conditioning, but slows down the decay of the observer error
+$\be$. The quality of the twin results from this trade-off.
+
+\subsection{Protocol and parameters}
+\label{sec:frln_protocol}
+
+The benchmark is run by \code{1.ForcedRandLinNet/Summary.m}. The observed
+system has $N_s = 8$, $M = 4$, $\tau_s = 1$\,s, $g_s = 0.8$,
+$\omega_1 = 0.5$\,rad/s, $\omega_2 = \omega_1(1+\sqrt5)/2 =
+0.809$\,rad/s and $a = 1$; its 12 poles are $-0.209$, $-0.714$,
+$-0.877\pm0.499i$, $-1.311\pm0.472i$, $-1.359\pm0.235i$, $\pm0.5i$ and
+$\pm0.809i$\,s$^{-1}$. The lRNN has $N = 200$, $\tau = 0.03$\,s ($\tau_{\mathrm{mem}}
+\simeq 0.15$\,s), $g = 0.8$ and $g_{\mathrm{in}} = 0.1$. The training sample
+is made of $K = 16$ trials: in each of them the observed system starts
+from a random state $\by(0)$ with independent $\mathcal{N}(0, A_0^2)$
+entries, $A_0 = 10$ (the forced response has amplitude $\sim 1$), the
+forcing oscillators from phase zero and the reservoir from $\br = \bm 0$;
+the first $T_d = 4$\,s are discarded and the following $T_L = 6$\,s are
+pooled to learn $\Wout$, with regularization noise $10^{-12}$ (relative to
+the standard deviation of $\br$). The autonomous twin is then tested for
+20\,s, starting from the end of the learning period of the first trial.
+Since the joint system (observed system plus reservoir) is linear and
+autonomous, all the time evolutions are computed exactly with matrix
+exponentials (\code{simulateDrivenReservoir}): no integration scheme can
+bias the poles (Sect.~\ref{sec:caveats}). The random seeds are fixed
+(\code{defaultForcedRandLinNet}), so that the results are reproducible.
+
+\subsection{The twin recovers all the poles}
+\label{sec:frln_twin}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{FRLN_ForcedRandLinNet_Twin}
+\caption{\textbf{The forced random linear network and its twin.}
+\textbf{a}, Observables $x_j(t)$ of the first trial (colors), with the
+learning period (between the dotted lines) and the forecast of the
+autonomous twin (black dashed). \textbf{b}, Power spectral density of
+$x_1$ (400\,s, Hann window); red dotted lines, forcing frequencies.
+\textbf{c}, All the $N = 200$ poles of the twin, colored by the mean size
+of their residues over the observables; red circle, image of the open-loop
+spectrum of the reservoir; blue circles, the 12 poles of the observed
+system. \textbf{d}, Zoom on the poles of the observed system: each of them
+hosts a pole of the twin with a non-vanishing residue. \textbf{e}, Residues
+of the twin vs.\ exact residues, Eq.~\eqref{eq:frln_residues} (real and
+imaginary parts, all observables and modes). \textbf{f}, Observer error
+$\|\br - \bP\bv\|/\|\bP\bv\|$ in the first trial: it decays with the
+reservoir modes down to round-off (dotted line, beginning of learning).}
+\label{fig:frln_twin}
+\end{figure}
+
+Fig.~\ref{fig:frln_twin} shows the outcome. The observer error decays
+exponentially and is $2\cdot10^{-12}$ when learning begins
+(Fig.~\ref{fig:frln_twin}f), the learnt readout satisfies
+Eq.~\eqref{eq:WoutP} to $2\cdot10^{-11}$, and $\mathrm{cond}(\bP) = 3.1\cdot
+10^4$. All the 12 poles of the observed system are recovered, with a median
+relative error of $1.6\cdot10^{-7}$ (maximum $1.4\cdot10^{-6}$; with the
+exact readout $\bC\bP^{+}$ the maximum is $6\cdot10^{-10}$), and so are the
+residues (median relative error $1.9\cdot10^{-6}$,
+Fig.~\ref{fig:frln_twin}d,e): relaxing and forcing modes alike, although
+only half of the units and none of the forcing oscillators are observed.
+The other 188 poles stay in the bulk of the reservoir spectrum with
+negligible residues (Fig.~\ref{fig:frln_twin}c), and the autonomous twin
+forecasts the observables with a relative error of $2\cdot10^{-4}$\,\%
+(Fig.~\ref{fig:frln_twin}a).
+
+\subsection{Dependence on the training sample}
+\label{sec:frln_sample}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{FRLN_SampleDependence}
+\caption{\textbf{Dependence on the training sample.} Median relative
+error of the relaxing poles (red), of the forcing poles (blue) and of the
+residues (gray dashed) vs.\ \textbf{a}, the number $K$ of trials pooled in
+the sample; \textbf{b}, the time $T_d$ discarded at the beginning of each
+trial; \textbf{c}, the amplitude $A_0$ of the initial states (transients).
+Lines and bands: median and interquartile range over 10 random samples;
+the other parameters at their default values.}
+\label{fig:frln_sample}
+\end{figure}
+
+The conditions of Sect.~\ref{sec:sylvester} are clearly visible when the
+sample is changed (\code{SampleDependence}, Fig.~\ref{fig:frln_sample};
+fixed observed system and reservoir, 10 random samples per value):
+\begin{itemize}
+\item \textbf{Number of transients} (Fig.~\ref{fig:frln_sample}a). A
+  single trajectory is not enough: its transient explores the 8 relaxing
+  directions very unevenly, and the errors are $\sim 10^{-1}$ (the forecast
+  fails, with a relative error $\sim 300$\,\%). Two trials bring them to $\sim 10^{-5}$, 16 trials to
+  $\sim 10^{-7}$: persistent excitation is achieved by pooling independent
+  transients.
+\item \textbf{Start of learning} (Fig.~\ref{fig:frln_sample}b). For
+  $T_d \leq 3$\,s the observer error is still larger than the
+  regularization and the readout tries to fit it: errors $\sim 10^{-2}$.
+  At $T_d = 4$\,s the error has fallen below it, and the precision jumps to
+  $10^{-7}$. For longer $T_d$ the transients themselves have decayed, and
+  the precision degrades again ($10^{-5}$ at $T_d = 8$\,s).
+\item \textbf{Amplitude of the transients} (Fig.~\ref{fig:frln_sample}c).
+  Without transients ($A_0 = 0$, forced steady state only) the forcing poles
+  are still found ($2\cdot10^{-4}$) but the relaxing ones are not
+  ($5\cdot10^{-2}$): their modes are not excited. Transients as small as one
+  tenth of the forced response ($A_0 = 0.1$) are enough to identify them.
+\end{itemize}
+
+\subsection{Dependence on the reservoir parameters}
+\label{sec:frln_params}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{FRLN_ParameterDependence}
+\caption{\textbf{Dependence on the parameters of the lRNN.} Median
+relative error of the poles (black) and of the residues (orange dashed)
+vs.\ \textbf{a}, the number of units $N$; \textbf{b}, the unit time
+constant $\tau$; \textbf{c}, the spectral radius $g$ of $\bW$;
+\textbf{d}, the ratio $g/g_{\mathrm{in}}$ ($g = 0.8$). Lines and bands:
+median and interquartile range over 10 random reservoirs; the other
+parameters at their default values.}
+\label{fig:frln_params}
+\end{figure}
+
+Changing the reservoir (\code{ParameterDependence},
+Fig.~\ref{fig:frln_params}; fixed observed system and sample, 10 random
+reservoirs per value) exposes the role of $\mathrm{cond}(\bP)$:
+\begin{itemize}
+\item \textbf{Size} (Fig.~\ref{fig:frln_params}a). All the poles are
+  recovered already with $N = 15$, just above $N_s + 4 = 12$ (error $3\cdot
+  10^{-4}$), and the precision improves steadily with $N$ ($10^{-7}$ at
+  $N = 400$), as $\mathrm{cond}(\bP)$ decreases from $2\cdot10^{6}$ to
+  $2\cdot10^{4}$: more random filters, better conditioned representation.
+\item \textbf{Time constant and spectral radius}
+  (Fig.~\ref{fig:frln_params}b,c). Both show the trade-off of
+  Sect.~\ref{sec:condP}. Short memories (small $\tau$ or $g$) give
+  ill-conditioned maps ($\mathrm{cond}(\bP) \simeq 10^6$ for $\tau =
+  5$\,ms or $g = 0.2$) and errors up to $10^{-3}$; long memories ($\tau
+  \geq 0.05$\,s or $g \geq 0.9$) give better conditioned maps
+  ($\mathrm{cond}(\bP) \simeq 10^3$ for $\tau = 0.2$\,s) but an observer
+  error not yet extinguished at $T_d = 4$\,s, and errors jump to
+  $\sim 10^{-3}$. The optimum, $\tau \simeq 0.03$\,s and $g \simeq 0.8$,
+  balances the two (it would move if $T_d$ were scaled with
+  $\tau_{\mathrm{mem}}$).
+\item \textbf{Input scale} (Fig.~\ref{fig:frln_params}d). The ratio
+  $g/g_{\mathrm{in}}$ has no effect over four decades. In a linear reservoir
+  $\br$, $\bP$ and $\be$ are all proportional to $g_{\mathrm{in}}$; with a
+  regularization relative to the standard deviation of $\br$, $\Wout$
+  scales as $1/g_{\mathrm{in}}$, and the closed-loop matrix $\Wt$, hence
+  the twin, does not change ($\mathrm{cond}(\bP)$ is the same for all
+  $g_{\mathrm{in}}$). $g_{\mathrm{in}}$ is as redundant as the forcing
+  amplitude $a$; it would matter for nonlinear units, or with an absolute
+  ridge parameter.
+\end{itemize}
+
+\subsection{Seeing the invisible: reconstructing the hidden state}
+\label{sec:invisible}
+
+The Sylvester map suggests an intriguing possibility. If $\bP$ has full
+column rank, its pseudoinverse satisfies $\bP^{+}\bP = \bI$, and once the
+observer error has faded
+\begin{equation}
+  \bv(t) \;=\; \bP^{+}\br(t) :
+  \label{eq:Pplus}
+\end{equation}
+$\bP^{+}$ is a linear readout of the \emph{whole} augmented state of the
+observed system --- the visible units, the hidden ones and the forcing
+oscillators. Any hidden variable $h = \bm c\T\bv$ is then a linear readout
+of the reservoir, $h = \bm c\T\bP^{+}\br$. Can we use the learnt readout
+to obtain $\bP^{+}$, and thus \emph{see} the time course of the variables
+that we do not observe? The answer requires some care.
+
+\paragraph{The reservoir encodes the hidden state.}
+Eq.~\eqref{eq:Pplus} holds under the conditions of
+Sect.~\ref{sec:sylvester}: the information on the hidden variables is
+there, in $\br(t)$, and is linearly accessible. The reservoir driven by
+the observables only is a state observer in the full sense of control
+theory \citep{Luenberger1971}.
+
+\paragraph{The learnt readout does not give $\bP^{+}$.}
+Eq.~\eqref{eq:WoutP} constrains only $M$ rows: one solution is $\Wout =
+\bC\bP^{+}$, i.e.\ the rows of $\bP^{+}$ of the \emph{visible} units, and
+the rows of the hidden units do not appear in it. Moreover, the learnt
+readout is $\bC\bP^{+} + \bm Z$ with any $\bm Z\bP = \bm 0$: it is
+determined only on the range of $\bP$. Nor can $\bP$ be computed from the
+Sylvester equation, since it requires $\bLs$, the very object to be
+identified.
+
+\paragraph{Hidden coordinates are identifiable only up to a change of
+basis.}
+This is not a limitation of the method but of the data. For any
+invertible matrix $\bm T$, the system $\bv' = \bm T\bv$, with $\bLs' =
+\bm T\bLs\bm T^{-1}$ and $\bC' = \bC\bm T^{-1}$, produces exactly the same
+observables $\bx(t)$: minimal realizations of a linear system are unique
+only up to a similarity transformation \citep{Kalman1963}. Choosing the
+first $M$ rows of $\bm T$ equal to $\bC$ keeps the visible coordinates,
+while the remaining $N_s + 4 - M$ rows are arbitrary: from $\bx$ alone, a
+hidden variable is defined only up to an arbitrary combination of hidden
+and visible variables. In the harmonic oscillator the velocity could be
+reconstructed ``by name'' only because it is defined physically as
+$\dot x$ (Sect.~\ref{sec:sinus_geometry}). Moreover, a mode with
+$\bC\bm\phi_k = \bm 0$ (unobservable) has $\bP\bm\phi_k = \bm 0$,
+Eq.~\eqref{eq:Pmodes}: it leaves no trace in the reservoir and is truly
+invisible.
+
+\paragraph{What the twin sees with no hidden data: the modal
+coordinates.}
+There is however a natural, basis-independent set of coordinates: the
+modal coordinates of the observed system,
+\begin{equation}
+  \eta_k(t) \;=\; \tilde{\bm\phi}_k\T\bv(t) \;=\; \eta_k(0)\,e^{\phi_k t} ,
+  \qquad
+  \bv(t) = \sum_{k} \bm\phi_k\,\eta_k(t) ,
+  \label{eq:eta}
+\end{equation}
+defined up to the normalization of each eigenvector $\bm\phi_k$. The twin
+provides them. By Eq.~\eqref{eq:frln_closed}, its eigenvectors with
+non-vanishing residues are $\bp_k = c_k\bP\bm\phi_k$, for some constants
+$c_k$; biorthonormality of the left eigenvectors $\widetilde\bp_k\T$ of
+$\Wt$ then gives $\widetilde\bp_k\T\bP\bm\phi_{k'} = \delta_{kk'}/c_k$, and
+the mode projections of the reservoir state, Eq.~\eqref{eq:modes}, are
+\begin{equation}
+  v_k(t) \;=\; \widetilde\bp_k\T\br(t)
+  \;=\; \frac{\eta_k(t)}{c_k} + \widetilde\bp_k\T\be(t) ,
+  \qquad c_k = \frac{1}{\widetilde\bp_k\T\bP\bm\phi_k} .
+  \label{eq:vketa}
+\end{equation}
+Once the observer error has faded, each mode of the twin tracks a modal
+coordinate of the observed system, up to a constant (complex) factor. This
+makes concrete the remark of Sect.~\ref{sec:stLT} on the Koopman
+eigenfunctions. In particular, the forcing oscillators are hidden: they
+appear only through their effect on $\by$. Since $\bLs$ is block
+triangular, the relaxing modes have no component on $\bz$, and $\bz(t) =
+\sum_{k\in\mathrm{forcing}} \bm\phi_k^{(z)} c_k v_k(t)$ is a fixed linear
+combination of the four forcing modes of the twin: from $\bx$ alone, the
+twin reveals the frequencies of the forcing and their phase evolution,
+$e^{\pm i(\omega_i t + \psi_i)}$, up to constant amplitudes and phase
+offsets.
+
+\paragraph{Recovering the hidden variables in their own coordinates.}
+Fixing the arbitrary $\bm T$ requires some extra information. The simplest
+is a short recording of the hidden variables: a readout
+$\bW^{(\mathrm{hid})}$ learnt on it, as $\Wout$ on $\bx$, satisfies
+$\bW^{(\mathrm{hid})}\bP \simeq \bC_{\mathrm{hid}}$ (with
+$\bC_{\mathrm{hid}}$ selecting the hidden units), i.e.\ it provides the
+hidden rows of $\bP^{+}$. Afterwards, the hidden variables are
+reconstructed from the reservoir driven by the visible ones only. This is
+the ``reservoir observer'' of \citet{Lu2017}, introduced for chaotic
+systems (see also \citealp{LuBassett2020,Kong2023}, where hidden
+variables are inferred from training data that include them); here the
+Sylvester theory tells \emph{when} it works (the
+conditions of Sect.~\ref{sec:sylvester}) and \emph{how precisely}
+(errors amplified by up to $\mathrm{cond}(\bP)$, Sect.~\ref{sec:condP}).
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{FRLN_HiddenStateReconstruction}
+\caption{\textbf{Seeing the invisible.} A new test trial (new initial
+state, random forcing phases $\psi_i$, reservoir starting from $\br =
+\bm 0$), in which the reservoir is driven by the observables $\bx$ only.
+\textbf{a}, Hidden units $y_5,\dots,y_8$ (colors) and their reconstruction
+$\bW^{(\mathrm{hid})}\br(t)$ (black dashed), with the readout learnt on
+the hidden units recorded in 4 training trials. \textbf{b}, Relative
+errors: observer error $\|\br - \bP\bv\|/\|\bP\bv\|$ (gray), hidden units
+(black), forcing oscillators reconstructed from the forcing modes of the
+twin (blue). \textbf{c}, Hidden forcing $\sin(\omega_i t + \psi_i)$
+(colors) and its reconstruction from the forcing modes of the twin, $\bz =
+\sum_k\bm\phi_k^{(z)}c_kv_k(t)$ (black dashed; the constants
+$\bm\phi_k^{(z)}c_k$ are taken from the theory). \textbf{d}, Relative
+error of the modal coordinates of the observed system reconstructed by
+the twin, $|c_k v_k(t) - \eta_k(t)|/|\eta_k(t)|$, for the 8 relaxing
+(red) and the 4 forcing (blue) modes, Eq.~\eqref{eq:vketa}.}
+\label{fig:frln_invisible}
+\end{figure}
+
+\paragraph{Results.}
+Both reconstructions are shown in Fig.~\ref{fig:frln_invisible}
+(\code{HiddenStateReconstruction}), on a new trial whose forcing phases
+are random, and so different from those of the training sample. The
+readout of the hidden units, learnt on the first $4$ trials of the
+training sample (24\,s of recording), satisfies
+$\bW^{(\mathrm{hid})}\bP = \bC_{\mathrm{hid}}$ to $2.6\cdot10^{-6}$. On
+the test trial, the reconstruction is initially wrong, since the
+reservoir starts from $\br = \bm 0$; it becomes exact as the observer
+error decays (Fig.~\ref{fig:frln_invisible}a,b), with a median relative
+error of $2\cdot10^{-9}$ (maximum $5\cdot10^{-8}$) after $T_d = 4$\,s.
+Without any hidden data, the projections $v_k(t)$ of the reservoir state on
+the left eigenvectors of the twin match the 12 modal coordinates
+$\eta_k(t)$ up to the constants $c_k$, with relative errors from
+$6\cdot10^{-8}$ (forcing modes) to $4\cdot10^{-5}$ (fastest relaxing
+modes) in $[T_d, T_d + 6\,\mathrm{s}]$ (Fig.~\ref{fig:frln_invisible}d);
+the errors of the relaxing modes then grow, since the $\eta_k(t)$ decay to
+zero while the absolute error does not. The hidden forcing, in particular,
+is tracked to $2\cdot10^{-7}$ (Fig.~\ref{fig:frln_invisible}b,c). The
+reservoir, driven by half of the units of the observed network, sees its
+whole state.
+
+\subsection{Take-home messages}
+\label{sec:frln_takehome}
+
+\begin{enumerate}
+\item A linear system observed through a subset of its variables, even
+  if forced, is linear and autonomous in an augmented phase space, and the
+  driven lRNN converges to a linear image $\br = \bP\bv$ of its full state,
+  with $\bP$ solution of the Sylvester equation \eqref{eq:sylvester}.
+\item The reservoir is a (random) Luenberger observer: the observer error
+  vanishes if the reservoir is stable and not resonant with the observed
+  system; the full state is encoded if $N \geq N_s + 4$ and the observed
+  system is observable through $\bx$.
+\item If $\Wout\bP = \bC$, the closed-loop twin has all the poles of the
+  observed system, with the exact residues. Learning achieves it if the
+  sample excites all the modes (several transients) and is taken after the
+  observer error has faded.
+\item The precision of the inferred poles is that of the readout amplified
+  by $\mathrm{cond}(\bP)$, which grows when the reservoir is too fast
+  compared with the observed system; reservoir memory must balance
+  conditioning and forgetting. In a linear lRNN the input scale
+  $g_{\mathrm{in}}$ is irrelevant.
+\item The reservoir driven by the observables encodes the whole state,
+  $\bv = \bP^{+}\br$, hidden variables included. From the observables alone
+  they are identifiable up to a change of basis: the twin provides the
+  modal coordinates of the observed system (its mode projections, up to a
+  constant per mode), and a short recording of the hidden variables fixes
+  their own coordinates (reservoir observer).
+\end{enumerate}
+
+%=====================================================================
+\section{A nonlinear example: the Lorenz system}
+\label{sec:lorenz}
+%=====================================================================
+
+All the systems considered so far were linear, and so were the networks
+replicating them. We now take a first step beyond, with the classical
+example of a chaotic system, the Lorenz model of atmospheric convection
+\citep{Lorenz1963}, replicated by the ``typical'' RNN of reservoir
+computing, with a saturating gain function. The method of
+Sect.~\ref{sec:theory} carries over: the twin, inferred from the time
+course of a single variable, reproduces the chaotic attractor and the very
+equations of motion of the system.
+
+\subsection{The observed system and the network}
+\label{sec:lorenz_system}
+
+The Lorenz system
+\begin{equation}
+  \dot x = \sigma(y - x), \qquad
+  \dot y = x(\rho - z) - y, \qquad
+  \dot z = xy - \beta z ,
+  \label{eq:lorenz}
+\end{equation}
+with the classical parameters $\sigma = 10$, $\rho = 28$, $\beta = 8/3$
+(not to be confused with the poles $\sigma_k$ of the previous sections),
+has a chaotic attractor, the ``butterfly'' of Fig.~\ref{fig:lorenz}b, on
+which nearby trajectories diverge with the largest Lyapunov exponent
+$\lambda_1 \simeq 0.9$: a forecast cannot be accurate for more than a few
+Lyapunov times $1/\lambda_1 \simeq 1.1$. Only $x(t)$ is observed, and it
+drives an RNN of $N$ units with the hyperbolic tangent as gain function,
+\begin{equation}
+  \tau\dot\br \;=\; -\br + \tanh\!\big(\bW\br + \Win x + \btheta\big) ,
+  \label{eq:tanhRNN}
+\end{equation}
+with the random Gaussian $\bW$ of Sect.~\ref{sec:reservoir} (spectral
+radius $g$), random input weights $\Win$ of standard deviation
+$g_{\mathrm{in}}$, and random constant biases $\btheta$. The biases are
+essential. Eqs.~\eqref{eq:lorenz} are invariant under $(x, y, z) \to (-x,
+-y, z)$, and without biases the state of a network driven by $x(t)$ is an
+\emph{odd} function of the input history, $\br[-x] = -\br[x]$, whose linear
+readouts are odd as well: they can never reproduce $z$, which is even.
+The biases break this symmetry.
+
+Three linear readouts are learnt by linear regression on the driven
+network, as in Sect.~\ref{sec:readout}: $\wout_x$ for $x$, the input, and
+$\wout_y$, $\wout_z$ for the hidden variables, never provided as input
+(the reservoir observer of Sect.~\ref{sec:invisible}). The loop is then
+closed on the readout of $x$ only, $\Wt = \bW + \Win\wout_x$, and the twin
+\begin{equation}
+  \tau\dot\br \;=\; -\br + \tanh\!\big(\Wt\br + \btheta\big)
+  \label{eq:tanhTwin}
+\end{equation}
+evolves autonomously, its readouts $(\hat x, \hat y, \hat z)$ being the
+replica of the Lorenz system. Being nonlinear, the twin has no poles and
+residues: it is tested on its forecast, on the geometry of its attractor
+and on the equations \eqref{eq:lorenz} themselves.
+
+\paragraph{Protocol and parameters.}
+The benchmark is run by \code{4.LorenzSystem/LorenzTwin.m} (integration
+with \code{ode45}, fixed seeds). The network has $N = 300$ units, $\tau =
+0.1$, $g = 0.9$, $g_{\mathrm{in}} = 0.03$ and biases of standard deviation
+$0.3$; it starts from $\br = \bm 0$ while the Lorenz system is on its
+attractor, the first 4 time units are discarded, and the readouts are
+learnt on the following $T_L = 150$ time units (about 200 oscillations),
+with regularization noise $10^{-3}$; the twin is then run for 100 time
+units. These parameters gave a faithful twin in all of 10 random networks
+among those we tried; with a short learning period ($T_L = 15$) the readout
+of $z$ overfits, its error outside the learning period being $\sim 7$\,\%
+instead of $0.8$\,\%, which visibly blurs the tent map below.
+
+\subsection{The twin replicates the attractor and the equations}
+\label{sec:lorenz_twin}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics{LOR_LorenzTwin}
+\caption{\textbf{Digital twin of the Lorenz system, observed through
+$x(t)$ only.} \textbf{a}, \textbf{c}, $x(t)$ and the hidden $z(t)$ (gray):
+readouts of the driven network at the end of the learning period (red) and
+autonomous twin (blue) after its end (dotted line). \textbf{b}, Attractor
+of the Lorenz system (gray) and of the twin (black, its readouts over 30
+time units), in the plane $(x, z)$. \textbf{d}, Tent map of the successive
+maxima $z_k$ of $z(t)$: Lorenz system (gray) and twin (blue).
+\textbf{e}--\textbf{g}, The equations \eqref{eq:lorenz} evaluated on the
+readouts of the twin: left-hand sides (time derivatives, ordinate) vs.\
+right-hand sides (abscissa); dashed, identity; on top, the relative
+error.}
+\label{fig:lorenz}
+\end{figure}
+
+The readouts of the learning period reproduce $x$, $y$ and $z$ to
+$0.2$\,\%, $0.7$\,\% and $0.7$\,\% (relative RMSE). After closing the loop,
+the twin forecasts $x(t)$ and the hidden $z(t)$ for about 2 time units
+(Fig.~\ref{fig:lorenz}a,c; 3 time units in the median of 10 networks),
+i.e.\ for about two Lyapunov times, after which twin and system diverge, as
+any two trajectories of a chaotic system do. The meaningful test is
+therefore not the pointwise forecast, but the invariant structures of the
+dynamics:
+\begin{itemize}
+\item the twin settles on an attractor which overlaps the Lorenz butterfly
+  (Fig.~\ref{fig:lorenz}b);
+\item the successive maxima of its readout $\hat z$ obey the tent map
+  $z_{k+1} = f(z_k)$ found by \citet{Lorenz1963}, a one-dimensional
+  signature of the chaotic dynamics (Fig.~\ref{fig:lorenz}d): the 132
+  pairs $(z_k, z_{k+1})$ of the twin lie at a median distance $0.07$ from
+  the true map ($0.2$ at the 90th percentile);
+\item most remarkably, the readouts of the twin obey the Lorenz equations
+  (Fig.~\ref{fig:lorenz}e--g): the derivatives $\dot{\hat x}$,
+  $\dot{\hat y}$, $\dot{\hat z}$ match $\sigma(\hat y - \hat x)$, $\hat x(\rho
+  - \hat z) - \hat y$ and $\hat x\hat y - \beta\hat z$ to $0.9$\,\%,
+  $2.4$\,\% and $2.3$\,\%. The twin, learnt from $x(t)$ alone, has
+  reconstructed the state equations of the system, including those of two
+  variables it never received.
+\end{itemize}
+Across 10 random networks the equations are satisfied to $1.1$\,\%,
+$2.5$\,\% and $2.1$\,\% (medians), and the tent map to $0.09$ (median
+distance; at most $0.14$).
+
+\subsection{Take-home messages}
+\label{sec:lorenz_takehome}
+
+\begin{enumerate}
+\item A nonlinear RNN driven by a single variable of a chaotic system,
+  with linear readouts learnt by regression, gives a twin which reproduces
+  the attractor, the tent map and the equations of motion of the system,
+  hidden variables included. Biases are needed when the system has a
+  symmetry that an odd gain function cannot break, and the learning period
+  must be long enough for the readouts of the hidden variables to
+  generalize.
+\item For chaotic systems, the twin is tested on invariant structures and
+  on the equations, not on the pointwise forecast, limited to a few
+  Lyapunov times.
+\end{enumerate}
+
+\paragraph{What comes next.}
+The next parts will relax, one at a time, the simplifying features of these
+benchmarks: endogenous noise in the network and stochastic observed systems
+(Part II, starting from the multivariate Ornstein--Uhlenbeck process of the
+companion note \code{Reports/1.IntroToMVOUproc/}, a linear system driven
+by a continuous train of random perturbations), then nonlinear, partially
+observed and perturbed systems (Part III).
+
+%=====================================================================
+\appendix
+\section{Reproducing the results}
+\label{app:reproduce}
+%=====================================================================
+
+From MATLAB, with the project's \code{MatlabLibrary/} on the path:
+\begin{verbatim}
+cd 0.HarmonicOscil
+Summary
+\end{verbatim}
+which runs in sequence \code{testSinusReconstrLRNN},
+\code{ResiduesAndPolesLRNN\_\allowbreak ClosedLoop}, \code{SanityCheck}
+and \code{TutorialFigures}.
+{\sloppy
+The run produces the diagnostic figures \code{TestSinusReconstrLRNN.pdf},
+\code{StateComplexityPCA.pdf}, \code{TestPhasePerformance.pdf},
+\code{ResiduesAndPoles.pdf} (and \code{.fig}),
+\code{ResiduesAndPoles\_vsModes.pdf}, \code{InvLTvsSimulOutput.pdf},
+\code{InvLTvsSimulUnits.pdf}, \code{ModeProjections.pdf}, the workspace
+\code{NetStateInputAndParams.mat} and, from the latter, the four figures of
+this tutorial \code{TutorialFig1\_StateSpace.pdf} \ldots\
+\code{TutorialFig4\_SanityCheck.pdf}, copied in
+\code{Tutorial/Figures/} with the prefix \code{Sin\_}.
+\code{TutorialFigures} can also be run alone, to redraw the figures from
+the saved workspace without repeating the simulations. No random seed is
+set: the numbers quoted in Sect.~\ref{sec:sinus} refer to the run of
+Dec.~19, 2026, and change slightly from run to run.\par}
+
+The second benchmark (Sect.~\ref{sec:frln}) is reproduced by
+\begin{verbatim}
+cd 1.ForcedRandLinNet
+Summary
+\end{verbatim}
+{\sloppy which runs \code{ForcedRandLinNetTwin}, \code{SampleDependence},
+\code{ParameterDependence} and \code{HiddenStateReconstruction} (about 2.5
+minutes), producing \code{ForcedRandLinNet\_Twin},
+\code{SampleDependence}, \code{ParameterDependence} and
+\code{HiddenStateReconstruction} (\code{.mat} and \code{.pdf}), copied in
+\code{Tutorial/Figures/} with the prefix \code{FRLN\_}. All
+the random seeds are fixed (\code{defaultForcedRandLinNet}): the run is
+reproducible.\par}
+
+The nonlinear example (Sect.~\ref{sec:lorenz}) is reproduced by
+\begin{verbatim}
+cd 4.LorenzSystem
+Summary
+\end{verbatim}
+{\sloppy which runs \code{LorenzTwin} (about 2.5 minutes, producing
+\code{LorenzTwin.mat} and \code{LorenzTwin.pdf}, copied as
+\code{Figures/LOR\_LorenzTwin.pdf}). The random seeds are fixed.\par}
+
+All the figures follow the same layout rules (\code{figureStyle} in
+\code{MatlabLibrary/}): axes boxes of $3\times3$\,cm (square panels),
+$6\times3$\,cm (horizontal panels) and $4\times3$\,cm (rectangular panels),
+text at 7\,pt, legends at 6\,pt, bold 10\,pt panel labels, and
+0.5\,pt axes lines. They are printed at their final size and included
+here without any rescaling.
+
+\bibliography{RefTutorial}
+
+\end{document}

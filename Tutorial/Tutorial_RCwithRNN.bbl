@@ -1,0 +1,240 @@
+\begin{thebibliography}{38}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[{\'A}lvarez-L{\'o}pez et~al.(2026){\'A}lvarez-L{\'o}pez, Ortega, and
+  Rossmannek]{AlvarezLopez2026}
+A.~{\'A}lvarez-L{\'o}pez, J.-P. Ortega, and F.~Rossmannek.
+\newblock Echo states, synchronization, and universality for continuous-time
+  recurrent neural networks.
+\newblock \emph{arXiv}, page 2612.30242, 2026.
+
+\bibitem[Andrieu and Praly(2006)]{AndrieuPraly2006}
+V.~Andrieu and L.~Praly.
+\newblock On the existence of a {K}azantzis--{K}ravaris/{L}uenberger observer.
+\newblock \emph{SIAM Journal on Control and Optimization}, 45\penalty0
+  (2):\penalty0 432--456, 2006.
+
+\bibitem[Bartels and Stewart(1972)]{BartelsStewart1972}
+R.~H. Bartels and G.~W. Stewart.
+\newblock Algorithm 432: Solution of the matrix equation {AX + XB = C}.
+\newblock \emph{Communications of the ACM}, 15\penalty0 (9):\penalty0 820--826,
+  1972.
+
+\bibitem[Bauer and Fike(1960)]{BauerFike1960}
+F.~L. Bauer and C.~T. Fike.
+\newblock Norms and exclusion theorems.
+\newblock \emph{Numerische Mathematik}, 2:\penalty0 137--141, 1960.
+
+\bibitem[Bishop(1995)]{Bishop1995}
+C.~M. Bishop.
+\newblock Training with noise is equivalent to {T}ikhonov regularization.
+\newblock \emph{Neural Computation}, 7\penalty0 (1):\penalty0 108--116, 1995.
+
+\bibitem[Bollt(2021)]{Bollt2021}
+E.~Bollt.
+\newblock On explaining the surprising success of reservoir computing
+  forecaster of chaos? {T}he universal machine learning dynamical system with
+  contrast to {VAR} and {DMD}.
+\newblock \emph{Chaos}, 31\penalty0 (1):\penalty0 013108, 2021.
+
+\bibitem[Brunton et~al.(2022)Brunton, Bud{\v{s}}i{\'c}, Kaiser, and
+  Kutz]{Brunton2022}
+S.~L. Brunton, M.~Bud{\v{s}}i{\'c}, E.~Kaiser, and J.~N. Kutz.
+\newblock Modern {K}oopman theory for dynamical systems.
+\newblock \emph{SIAM Review}, 64\penalty0 (2):\penalty0 229--340, 2022.
+
+\bibitem[de~Souza and Bhattacharyya(1981)]{deSouza1981}
+E.~de~Souza and S.~P. Bhattacharyya.
+\newblock Controllability, observability and the solution of {AX - XB = C}.
+\newblock \emph{Linear Algebra and its Applications}, 39:\penalty0 167--188,
+  1981.
+
+\bibitem[Di~Antonio et~al.(2026)Di~Antonio, Gili, Gabrielli, and
+  Mattia]{DiAntonio2026}
+G.~Di~Antonio, T.~Gili, A.~Gabrielli, and M.~Mattia.
+\newblock Linearizing and forecasting: A reservoir computing route to digital
+  twins of the brain.
+\newblock \emph{Advanced Science}, page e17234, 2026.
+\newblock \doi{10.1002/advs.202517234}.
+
+\bibitem[Durstewitz et~al.(2023)Durstewitz, Koppe, and Thurm]{Durstewitz2023}
+D.~Durstewitz, G.~Koppe, and M.~I. Thurm.
+\newblock Reconstructing computational system dynamics from neural data with
+  recurrent neural networks.
+\newblock \emph{Nature Reviews Neuroscience}, 24\penalty0 (11):\penalty0
+  693--710, 2023.
+
+\bibitem[Gauthier et~al.(2021)Gauthier, Bollt, Griffith, and
+  Barbosa]{Gauthier2021}
+D.~J. Gauthier, E.~Bollt, A.~Griffith, and W.~A.~S. Barbosa.
+\newblock Next generation reservoir computing.
+\newblock \emph{Nature Communications}, 12:\penalty0 5564, 2021.
+
+\bibitem[Gilpin(2024)]{Gilpin2024}
+W.~Gilpin.
+\newblock Generative learning for nonlinear dynamics.
+\newblock \emph{Nature Reviews Physics}, 6\penalty0 (3):\penalty0 194--206,
+  2024.
+
+\bibitem[Golub and Van~Loan(2013)]{GolubVanLoan2013}
+G.~H. Golub and C.~F. Van~Loan.
+\newblock \emph{Matrix Computations}.
+\newblock Johns Hopkins University Press, 4th edition, 2013.
+
+\bibitem[Hart(2024)]{Hart2024}
+A.~G. Hart.
+\newblock Generalised synchronisations, embeddings, and approximations for
+  continuous time reservoir computers.
+\newblock \emph{Physica D}, 458:\penalty0 133956, 2024.
+
+\bibitem[Hart(2025)]{Hart2025}
+A.~G. Hart.
+\newblock Generic and isometric embeddings in reservoir computers.
+\newblock \emph{Chaos}, 35\penalty0 (11), 2025.
+\newblock \doi{10.1063/5.0301957}.
+
+\bibitem[Jaeger(2001)]{Jaeger2001}
+H.~Jaeger.
+\newblock The ``echo state'' approach to analysing and training recurrent
+  neural networks.
+\newblock Technical Report GMD Report 148, German National Research Center for
+  Information Technology, 2001.
+
+\bibitem[Jaeger and Haas(2004)]{JaegerHaas2004}
+H.~Jaeger and H.~Haas.
+\newblock Harnessing nonlinearity: Predicting chaotic systems and saving energy
+  in wireless communication.
+\newblock \emph{Science}, 304\penalty0 (5667):\penalty0 78--80, 2004.
+
+\bibitem[Kalman(1963)]{Kalman1963}
+R.~E. Kalman.
+\newblock Mathematical description of linear dynamical systems.
+\newblock \emph{Journal of the Society for Industrial and Applied Mathematics,
+  Series A: Control}, 1\penalty0 (2):\penalty0 152--192, 1963.
+
+\bibitem[Kazantzis and Kravaris(1997)]{KazantzisKravaris1997}
+N.~Kazantzis and C.~Kravaris.
+\newblock Nonlinear observer design using {L}yapunov's auxiliary theorem.
+\newblock In \emph{Proc. 36th IEEE Conference on Decision and Control}, pages
+  4802--4807, 1997.
+
+\bibitem[Kocarev and Parlitz(1996)]{KocarevParlitz1996}
+L.~Kocarev and U.~Parlitz.
+\newblock Generalized synchronization, predictability, and equivalence of
+  unidirectionally coupled dynamical systems.
+\newblock \emph{Physical Review Letters}, 76\penalty0 (11):\penalty0
+  1816--1819, 1996.
+
+\bibitem[Kong et~al.(2023)Kong, Weng, Glaz, Haile, and Lai]{Kong2023}
+L.-W. Kong, Y.~Weng, B.~Glaz, M.~Haile, and Y.-C. Lai.
+\newblock Reservoir computing as digital twins for nonlinear dynamical systems.
+\newblock \emph{Chaos}, 33\penalty0 (3):\penalty0 033111, 2023.
+\newblock \doi{10.1063/5.0138661}.
+
+\bibitem[Koopman(1931)]{Koopman1931}
+B.~O. Koopman.
+\newblock Hamiltonian systems and transformation in {H}ilbert space.
+\newblock \emph{Proceedings of the National Academy of Sciences of the USA},
+  17\penalty0 (5):\penalty0 315--318, 1931.
+
+\bibitem[Ljung(1999)]{Ljung1999}
+L.~Ljung.
+\newblock \emph{System Identification: Theory for the User}.
+\newblock Prentice Hall, 2nd edition, 1999.
+
+\bibitem[Lorenz(1963)]{Lorenz1963}
+E.~N. Lorenz.
+\newblock Deterministic nonperiodic flow.
+\newblock \emph{Journal of the Atmospheric Sciences}, 20\penalty0 (2):\penalty0
+  130--141, 1963.
+
+\bibitem[Lu and Bassett(2020)]{LuBassett2020}
+Z.~Lu and D.~S. Bassett.
+\newblock Invertible generalized synchronization: A putative mechanism for
+  implicit learning in neural systems.
+\newblock \emph{Chaos}, 30\penalty0 (6), 2020.
+\newblock \doi{10.1063/5.0004344}.
+
+\bibitem[Lu et~al.(2017)Lu, Pathak, Hunt, Girvan, Brockett, and Ott]{Lu2017}
+Z.~Lu, J.~Pathak, B.~Hunt, M.~Girvan, R.~Brockett, and E.~Ott.
+\newblock Reservoir observers: Model-free inference of unmeasured variables in
+  chaotic systems.
+\newblock \emph{Chaos}, 27\penalty0 (4):\penalty0 041102, 2017.
+
+\bibitem[Lu et~al.(2018)Lu, Hunt, and Ott]{Lu2018}
+Z.~Lu, B.~R. Hunt, and E.~Ott.
+\newblock Attractor reconstruction by machine learning.
+\newblock \emph{Chaos}, 28\penalty0 (6):\penalty0 061104, 2018.
+
+\bibitem[Luenberger(1964)]{Luenberger1964}
+D.~G. Luenberger.
+\newblock Observing the state of a linear system.
+\newblock \emph{IEEE Transactions on Military Electronics}, 8\penalty0
+  (2):\penalty0 74--80, 1964.
+
+\bibitem[Luenberger(1971)]{Luenberger1971}
+D.~G. Luenberger.
+\newblock An introduction to observers.
+\newblock \emph{IEEE Transactions on Automatic Control}, 16\penalty0
+  (6):\penalty0 596--602, 1971.
+
+\bibitem[Luko{\v{s}}evi{\v{c}}ius and Jaeger(2009)]{Lukosevicius2009}
+M.~Luko{\v{s}}evi{\v{c}}ius and H.~Jaeger.
+\newblock Reservoir computing approaches to recurrent neural network training.
+\newblock \emph{Computer Science Review}, 3\penalty0 (3):\penalty0 127--149,
+  2009.
+
+\bibitem[Pathak et~al.(2018)Pathak, Hunt, Girvan, Lu, and Ott]{Pathak2018}
+J.~Pathak, B.~Hunt, M.~Girvan, Z.~Lu, and E.~Ott.
+\newblock Model-free prediction of large spatiotemporally chaotic systems from
+  data: A reservoir computing approach.
+\newblock \emph{Physical Review Letters}, 120\penalty0 (2):\penalty0 024102,
+  2018.
+
+\bibitem[Rajan and Abbott(2006)]{RajanAbbott2006}
+K.~Rajan and L.~F. Abbott.
+\newblock Eigenvalue spectra of random matrices for neural networks.
+\newblock \emph{Physical Review Letters}, 97\penalty0 (18):\penalty0 188104,
+  2006.
+
+\bibitem[Saqib and Padoan(2026)]{SaqibPadoan2026}
+D.~Saqib and A.~Padoan.
+\newblock The internal model principle in reservoir computing.
+\newblock \emph{arXiv}, page 2610.08987, 2026.
+
+\bibitem[Sompolinsky et~al.(1988)Sompolinsky, Crisanti, and
+  Sommers]{Sompolinsky1988}
+H.~Sompolinsky, A.~Crisanti, and H.-J. Sommers.
+\newblock Chaos in random neural networks.
+\newblock \emph{Physical Review Letters}, 61\penalty0 (3):\penalty0 259--262,
+  1988.
+
+\bibitem[Sylvester(1884)]{Sylvester1884}
+J.~J. Sylvester.
+\newblock Sur l'{\'e}quation en matrices $px = xq$.
+\newblock \emph{Comptes Rendus de l'Acad{\'e}mie des Sciences de Paris},
+  99:\penalty0 67--71, 115--116, 1884.
+
+\bibitem[Takens(1981)]{Takens1981}
+F.~Takens.
+\newblock Detecting strange attractors in turbulence.
+\newblock In D.~Rand and L.-S. Young, editors, \emph{Dynamical Systems and
+  Turbulence, Warwick 1980}, volume 898 of \emph{Lecture Notes in Mathematics},
+  pages 366--381. Springer, 1981.
+
+\bibitem[Tao and Vu(2008)]{TaoVu2008}
+T.~Tao and V.~Vu.
+\newblock Random matrices: the circular law.
+\newblock \emph{Communications in Contemporary Mathematics}, 10\penalty0
+  (2):\penalty0 261--307, 2008.
+
+\bibitem[Yildiz et~al.(2012)Yildiz, Jaeger, and Kiebel]{Yildiz2012}
+I.~B. Yildiz, H.~Jaeger, and S.~J. Kiebel.
+\newblock Re-visiting the echo state property.
+\newblock \emph{Neural Networks}, 35:\penalty0 1--9, 2012.
+
+\end{thebibliography}
